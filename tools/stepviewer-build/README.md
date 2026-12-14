@@ -30,6 +30,7 @@ FRONTEND_MODULES=/path/to/AIfix_contouring_front/node_modules node build.mjs
 - `src/fcstdParser.js` 来自 `fcstd-web/src/fcstdParser.js`：
   - 去掉独立 Worker/STEP 部分，改为 `opts.parseBrepJobs()` 回调；保留 Document.xml/GuiDocument.xml 解析、容器 Placement、颜色与可见性处理
   - FCStd 是 ZIP：Document.xml → Part/PartDesign 的 `<Part file="...brp">` → occt `ReadBrepFile`；对象自身 Placement 已在 BREP 中，只额外乘祖先容器 Placement
+  - 颜色兼容三代：FreeCAD 1.0+ 的 `ShapeAppearance`（PropertyMaterialList，24 字节/条：ambient/diffuse/specular/emissive + shininess/transparency，取 diffuse 逐面涂色）、旧版 `DiffuseColor`、更旧的单个 `ShapeColor`
 - `src/viewer.js` 为工作台封装：`initParser / createViewer / load / setVisible / setOpacity / fitView / resetView / setStandardView / zoomBy / renderOnce / dispose`
   - 加载期间给 rAF 加 setTimeout 兜底（后台标签分帧构建不卡死）
   - 每次操作后同步重绘一次（rAF 被暂停时也有反馈）

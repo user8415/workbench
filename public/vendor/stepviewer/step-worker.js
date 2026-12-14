@@ -29,13 +29,28 @@ function applyMatrix(mesh, m) {
   }
 }
 
+function dominantColor(colors) {
+  const counts = new Map();
+  for (const c of colors || []) {
+    const key = c.slice(0, 3).map((v) => Math.round(v * 1000)).join(',');
+    const item = counts.get(key);
+    if (item) item.count += 1;
+    else counts.set(key, { count: 1, color: c });
+  }
+  let best = null;
+  for (const item of counts.values()) {
+    if (!best || item.count > best.count) best = item;
+  }
+  return best ? best.color : null;
+}
+
 function applyColors(mesh, job) {
   if (job.faceColors && job.faceColors.length) {
-    if (job.faceColors.length === 1) mesh.color = job.faceColors[0];
-    else if (Array.isArray(mesh.brep_faces)) {
-      for (let i = 0; i < mesh.brep_faces.length && i < job.faceColors.length; i++) {
-        mesh.brep_faces[i].color = job.faceColors[i];
-      }
+    const faces = Array.isArray(mesh.brep_faces) ? mesh.brep_faces : null;
+    if (job.faceColors.length > 1 && faces && faces.length === job.faceColors.length) {
+      for (let i = 0; i < faces.length; i++) faces[i].color = job.faceColors[i];
+    } else {
+      mesh.color = dominantColor(job.faceColors) || job.faceColors[0];
     }
   } else if (job.color) {
     mesh.color = job.color;

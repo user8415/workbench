@@ -119,6 +119,48 @@ async function readColorList(zip, prop) {
   return colors.length ? colors : null;
 }
 
+// FreeCAD 1.0+ 把 ShapeColor/DiffuseColor 换成了 ShapeAppearance（App::PropertyMaterialList）。
+// 文件格式（version 0–3 相同的前半段）：u32 count，随后每条 24 字节：
+// ambient / diffuse / specular / emissive 四个 0xRRGGBBAA + shininess/transparency 两个 f32；
+// version 3 在所有数值记录之后还有每条的 image/imagePath/uuid 三个长度前缀字符串，颜色解析不需要。
+async function readMaterialList(zip, prop) {
+  if (!prop) return null;
+  const list = directChild(prop, 'MaterialList');
+  if (!list) return null;
+  const fileName = list.getAttribute('file');
+  if (!fileName) return null;
+  const entry = zip.file(fileName);
+  if (!entry) return null;
+  const bytes = await entry.async('uint8array');
+  if (bytes.byteLength < 4) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const count = view.getUint32(0, true);
+  const colors = [];
+  for (let i = 0; i < count; i++) {
+    const off = 4 + i * 24;
+    if (off + 24 > bytes.byteLength) break;
+    // 第 2 个 u32 是 diffuse，也就是 FreeCAD 视图里显示的面色
+    const rgb = packedToRgb(view.getUint32(off + 4, true));
+    if (rgb) colors.push(rgb);
+  }
+  return colors.length ? colors : null;
+}
+
+function dominantColor(colors) {
+  const counts = new Map();
+  for (const c of colors || []) {
+    const key = c.slice(0, 3).map((v) => Math.round(v * 1000)).join(',');
+    const item = counts.get(key);
+    if (item) item.count += 1;
+    else counts.set(key, { count: 1, color: c });
+  }
+  let best = null;
+  for (const item of counts.values()) {
+    if (!best || item.count > best.count) best = item;
+  }
+  return best ? best.color : null;
+}
+
 
 export function applyBrepJob(mesh, job) {
   const m = job.matrix;
@@ -147,11 +189,12 @@ export function applyBrepJob(mesh, job) {
     }
   }
   if (job.faceColors && job.faceColors.length) {
-    if (job.faceColors.length === 1) mesh.color = job.faceColors[0];
-    else if (Array.isArray(mesh.brep_faces)) {
-      for (let i = 0; i < mesh.brep_faces.length && i < job.faceColors.length; i++) {
-        mesh.brep_faces[i].color = job.faceColors[i];
-      }
+    const faces = Array.isArray(mesh.brep_faces) ? mesh.brep_faces : null;
+    if (job.faceColors.length > 1 && faces && faces.length === job.faceColors.length) {
+      for (let i = 0; i < faces.length; i++) faces[i].color = job.faceColors[i];
+    } else {
+      // 面数与颜色数不匹配时不要按错位涂色，退化为出现最多的颜色
+      mesh.color = dominantColor(job.faceColors) || job.faceColors[0];
     }
   } else if (job.color) {
     mesh.color = job.color;
@@ -258,7 +301,9 @@ export async function parseFcstd(buffer, opts = {}) {
     const vp = viewProps.get(name);
     if (vp) {
       if (vp.has('Visibility')) visible = readBool(vp.get('Visibility'), visible);
-      faceColors = await readColorList(zip, vp.get('DiffuseColor'));
+      // FreeCAD 1.0+：ShapeAppearance（MaterialList）；旧版：DiffuseColor / ShapeColor
+      faceColors = await readMaterialList(zip, vp.get('ShapeAppearance'));
+      if (!faceColors) faceColors = await readColorList(zip, vp.get('DiffuseColor'));
       if (!faceColors) {
         const sc = vp.get('ShapeColor');
         const colorEl = sc ? directChild(sc, 'PropertyColor') : null;

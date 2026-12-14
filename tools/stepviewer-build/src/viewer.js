@@ -40,7 +40,7 @@ function createViewer(container) {
   function ensureParseWorker() {
     if (parseWorker) return parseWorker;
     if (typeof Worker === 'undefined') throw new Error('当前浏览器不支持 Web Worker');
-    parseWorker = new Worker(STEPVIEWER_BASE + 'step-worker.js?v=20261214s16');
+    parseWorker = new Worker(STEPVIEWER_BASE + 'step-worker.js?v=20261214s17');
     parseWorker.onmessage = (ev) => {
       const d = ev.data || {};
       if (!parsePending || d.id !== parsePending.id) return;
