@@ -5430,6 +5430,7 @@ const app = createApp({
       if (e.key !== 'Escape') return;
       if (this.pageMapOpen) { this.closePageMap(); return; }
       if (this.announcementOpen) { this.dismissAnnouncement(); return; }
+      if (this.preview && this.preview.type === 'model' && this.pmFace) { this.pmClearFace(); return; }
       if (this.preview) { this.closePreview(); return; }
       if (this.onWorklogEscape && this.onWorklogEscape()) return;
       if (this.permDialog.open) { this.closePermDialog(); return; }
