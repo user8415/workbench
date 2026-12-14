@@ -3614,7 +3614,8 @@ const app = createApp({
       const d = new Date(iso);
       if (!Number.isFinite(d.getTime())) return '—';
       const p = (n) => String(n).padStart(2, '0');
-      return p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+      const y = d.getFullYear() === new Date().getFullYear() ? '' : d.getFullYear() + '-';
+      return y + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
     },
     codeBarH(v, max) {
       const n = Number(v || 0);
