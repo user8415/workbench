@@ -1330,8 +1330,22 @@ function localToday() {
 }
 const WORKLOG_MAX_IMAGES = 9;
 const WORKLOG_MAX_IMAGE_BYTES = 15 * 1024 * 1024;
+const WORKLOG_MAX_TICKETS_PER_LINE = 20;
 const WORKLOG_IMAGE_RE = /^worklogs\/(\d+)\/[\w.\-\u4e00-\u9fa5]+$/;
-// 日志内容：兼容旧版字符串数组；新版每项 { text, ticket_id }
+function worklogTicketIds(item) {
+  const raw = item && Array.isArray(item.ticket_ids)
+    ? item.ticket_ids
+    : (item && item.ticket_id ? [item.ticket_id] : []);
+  const out = [];
+  for (const value of raw) {
+    const n = Number(value);
+    if (!Number.isInteger(n) || n <= 0 || out.includes(n)) continue;
+    out.push(n);
+    if (out.length >= WORKLOG_MAX_TICKETS_PER_LINE) break;
+  }
+  return out;
+}
+// 日志内容：兼容旧版字符串数组、旧版单项 ticket_id 与新版 ticket_ids 数组
 function parseWorklogContent(raw) {
   let arr = [];
   try { arr = JSON.parse(raw || '[]'); } catch {}
@@ -1340,14 +1354,14 @@ function parseWorklogContent(raw) {
   for (const item of arr) {
     if (typeof item === 'string') {
       const text = item.trim().slice(0, 300);
-      if (text) out.push({ text, ticket_id: null });
+      if (text) out.push({ text, ticket_ids: [] });
       continue;
     }
     if (!item || typeof item !== 'object') continue;
     const text = String(item.text == null ? '' : item.text).trim().slice(0, 300);
-    const ticketId = Number(item.ticket_id) || 0;
-    if (!text && !ticketId) continue;
-    out.push({ text, ticket_id: ticketId || null });
+    const ticketIds = worklogTicketIds(item);
+    if (!text && !ticketIds.length) continue;
+    out.push({ text, ticket_ids: ticketIds });
     if (out.length >= 50) break;
   }
   return out;
@@ -1394,14 +1408,28 @@ function worklogTicketBriefMap(projectId, ids) {
 }
 function worklogView(row, ticketMap, parsedContent) {
   const items = parsedContent || parseWorklogContent(row.content);
-  const content = items.map((item) => ({
-    text: item.text || '',
-    ticket_id: item.ticket_id || null,
-    ticket: item.ticket_id && ticketMap ? (ticketMap.get(Number(item.ticket_id)) || null) : null,
-  }));
+  const missing = (id) => ({ id: Number(id), deleted: true, label: '工单已删除', status: '', status_label: '已删除', assignee: '', assignees: [], last_tested_at: '', template_name: '' });
+  const content = items.map((item) => {
+    const ids = worklogTicketIds(item);
+    const tickets = ids.map((id) => (ticketMap && ticketMap.get(Number(id))) || missing(id));
+    return {
+      text: item.text || '',
+      ticket_ids: ids,
+      tickets,
+      // 兼容旧的单工单读取方
+      ticket_id: ids[0] || null,
+      ticket: tickets[0] || null,
+    };
+  });
   if (!ticketMap) {
-    const map = worklogTicketBriefMap(row.project_id, content.map((x) => x.ticket_id).filter(Boolean));
-    for (const item of content) item.ticket = item.ticket_id ? (map.get(Number(item.ticket_id)) || null) : null;
+    const ids = [];
+    for (const item of items) for (const id of worklogTicketIds(item)) ids.push(id);
+    const map = worklogTicketBriefMap(row.project_id, ids);
+    for (const item of content) {
+      item.tickets = item.ticket_ids.map((id) => map.get(Number(id)) || missing(id));
+      item.ticket = item.tickets[0] || null;
+      item.ticket_id = item.ticket_ids[0] || null;
+    }
   }
   return {
     id: row.id,
@@ -1429,28 +1457,39 @@ function normalizeWorklogInput(body, projectId) {
   if (!isDateStr(date)) return { error: '日期格式应为 YYYY-MM-DD' };
   if (date > localToday()) return { error: '日志日期不能晚于今天' };
   const content = [];
-  const pushLine = (text, ticketId) => {
+  const pushLine = (text, ticketIds) => {
     const t = String(text == null ? '' : text).trim().slice(0, 300);
-    const tid = Number(ticketId) || 0;
-    if (!t && !tid) return null;
-    if (tid && !db.prepare('SELECT id FROM tickets WHERE id = ? AND project_id = ?').get(tid, projectId)) {
-      return { error: '关联的工单不存在或不属于当前项目' };
+    const ids = [];
+    for (const value of (ticketIds || [])) {
+      const n = Number(value);
+      if (Number.isInteger(n) && n > 0 && !ids.includes(n)) ids.push(n);
     }
-    content.push({ text: t, ticket_id: tid || null });
+    if (!t && !ids.length) return null;
+    if (ids.length > WORKLOG_MAX_TICKETS_PER_LINE) return { error: '一条日志最多关联 ' + WORKLOG_MAX_TICKETS_PER_LINE + ' 个工单' };
+    for (const id of ids) {
+      if (!db.prepare('SELECT id FROM tickets WHERE id = ? AND project_id = ?').get(id, projectId)) {
+        return { error: '关联的工单不存在或不属于当前项目' };
+      }
+    }
+    content.push({ text: t, ticket_ids: ids, ticket_id: ids[0] || null });
     return null;
   };
   const raw = body.content;
   if (Array.isArray(raw)) {
     for (const item of raw) {
       let err = null;
-      if (item && typeof item === 'object') err = pushLine(item.text, item.ticket_id);
-      else err = pushLine(item, 0);
+      if (item && typeof item === 'object') {
+        const ids = Array.isArray(item.ticket_ids)
+          ? item.ticket_ids
+          : (item.ticket_id ? [item.ticket_id] : []);
+        err = pushLine(item.text, ids);
+      } else err = pushLine(item, []);
       if (err) return err;
       if (content.length >= 50) break;
     }
   } else if (typeof raw === 'string') {
     for (const line of raw.split(/\r?\n/)) {
-      const err = pushLine(line, 0);
+      const err = pushLine(line, []);
       if (err) return err;
       if (content.length >= 50) break;
     }
@@ -2267,7 +2306,7 @@ app.get('/api/projects/:id/worklogs', (req, res) => {
   }
   const rows = db.prepare('SELECT * FROM project_work_logs WHERE project_id = ? AND log_date >= ? AND log_date <= ? ORDER BY log_date DESC, id ASC LIMIT 5000').all(projectId, from, to);
   const parsed = rows.map((row) => parseWorklogContent(row.content));
-  const ticketMap = worklogTicketBriefMap(projectId, parsed.flatMap((items) => items.map((x) => x.ticket_id).filter(Boolean)));
+  const ticketMap = worklogTicketBriefMap(projectId, parsed.flatMap((items) => items.flatMap((x) => worklogTicketIds(x))));
   const members = db.prepare('SELECT username, role FROM project_members WHERE project_id = ? ORDER BY username').all(projectId);
   res.setHeader('Cache-Control', 'no-store');
   res.json({

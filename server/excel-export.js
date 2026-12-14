@@ -244,11 +244,11 @@ async function writeWorkbook({ db, dataDir, outFile, baseUrl = '' }) {
   let worklogImageCount = 0;
   for (const log of worklogs) {
     const rawItems = arr(log.content);
-    const items = rawItems.map((x) => (typeof x === 'string' ? { text: x, ticket_id: null } : (x && typeof x === 'object' ? x : null))).filter(Boolean);
+    const items = rawItems.map((x) => (typeof x === 'string' ? { text: x, ticket_ids: [] } : (x && typeof x === 'object' ? x : null))).filter(Boolean);
+    const idsOf = (x) => Array.from(new Set((Array.isArray(x.ticket_ids) ? x.ticket_ids : (x.ticket_id ? [x.ticket_id] : [])).map(Number).filter((n) => Number.isInteger(n) && n > 0)));
     const refs = [];
     items.forEach((x, i) => {
-      const tid = Number(x.ticket_id) || 0;
-      if (tid) refs.push((i + 1) + '. ' + ticketRef(ticketById.get(tid)));
+      for (const tid of idsOf(x)) refs.push((i + 1) + '. ' + ticketRef(ticketById.get(tid)));
     });
     const imgs = arr(log.images);
     worklogImageCount += imgs.length;

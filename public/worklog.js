@@ -40,15 +40,36 @@
     const d = parseDate(value);
     return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + WEEK_CN[d.getDay()];
   }
-  function blankWorklogRow() { return { text: '', ticket_id: null, ticket: null }; }
+  function uniqueTicketIds(list) {
+    const out = [];
+    for (const value of (Array.isArray(list) ? list : [])) {
+      const n = Number(value);
+      if (Number.isInteger(n) && n > 0 && !out.includes(n)) out.push(n);
+    }
+    return out;
+  }
+  function blankWorklogRow() { return { text: '', ticket_ids: [], tickets: [] }; }
   function normalizeWorklogRow(item) {
     if (item == null) return blankWorklogRow();
-    if (typeof item === 'string') return { text: item, ticket_id: null, ticket: null };
-    return {
-      text: String(item.text == null ? '' : item.text),
-      ticket_id: Number(item.ticket_id) || null,
-      ticket: item.ticket || null,
-    };
+    if (typeof item === 'string') return { text: item, ticket_ids: [], tickets: [] };
+    const sourceTickets = Array.isArray(item.tickets)
+      ? item.tickets
+      : (item.ticket ? [item.ticket] : []);
+    const byId = new Map();
+    for (const t of sourceTickets) {
+      const id = Number(t && t.id);
+      if (Number.isInteger(id) && id > 0) byId.set(id, { ...t, id });
+    }
+    const rawIds = Array.isArray(item.ticket_ids)
+      ? item.ticket_ids
+      : (item.ticket_id ? [item.ticket_id] : []);
+    let ids = uniqueTicketIds(rawIds);
+    if (!ids.length) ids = uniqueTicketIds(sourceTickets.map((t) => t && t.id));
+    const tickets = ids.map((id) => byId.get(id) || {
+      id, deleted: true, label: '工单已删除', status: '', status_label: '已删除',
+      assignee: '', assignees: [], last_tested_at: '', template_name: '',
+    });
+    return { text: String(item.text == null ? '' : item.text), ticket_ids: ids, tickets };
   }
   // 应填日期：范围内的周一至周五，且不晚于今天
   function weekdayDates(fromIso, toIso) {
@@ -325,8 +346,8 @@
       worklogFormDirty() {
         const ex = this.worklogExisting;
         const norm = (list) => (list || []).map(normalizeWorklogRow)
-          .map((row) => ({ text: String(row.text || '').trim(), ticket_id: row.ticket_id || null }))
-          .filter((row) => row.text || row.ticket_id);
+          .map((row) => ({ text: String(row.text || '').trim(), ticket_ids: row.ticket_ids.slice().sort((a, b) => a - b) }))
+          .filter((row) => row.text || row.ticket_ids.length);
         const content = norm(this.worklogForm.content);
         const images = (this.worklogForm.images || []).slice().sort();
         if (!ex) return !!(content.length || images.length);
@@ -412,19 +433,26 @@
         const first = (log.content || [])[0];
         if (!first) return (log.images || []).length ? '（仅图片）' : '';
         if (typeof first === 'string') return first;
-        return String(first.text || '').trim() || (first.ticket && first.ticket.label) || (first.ticket_id ? '工单已删除' : '');
+        const firstTicket = (first.tickets && first.tickets[0]) || first.ticket;
+        return String(first.text || '').trim()
+          || (firstTicket && !firstTicket.deleted ? firstTicket.label : '')
+          || ((first.ticket_ids && first.ticket_ids.length) || first.ticket_id ? '工单已删除' : '');
       },
       worklogLineText(line) {
         if (line == null) return '';
         if (typeof line === 'string') return line;
-        return String(line.text || '').trim() || (line.ticket && line.ticket.label) || (line.ticket_id ? '工单已删除' : '');
+        const firstTicket = (line.tickets && line.tickets[0]) || line.ticket;
+        return String(line.text || '').trim()
+          || (firstTicket && !firstTicket.deleted ? firstTicket.label : '')
+          || ((line.ticket_ids && line.ticket_ids.length) || line.ticket_id ? '工单已删除' : '');
       },
       worklogCellLineText(line) {
         if (line == null) return '';
         if (typeof line === 'string') return line;
         const text = String(line.text || '').trim();
         if (text) return text;
-        return line.ticket_id ? '关联工单' : '';
+        const count = (line.ticket_ids && line.ticket_ids.length) || (line.ticket ? 1 : 0);
+        return count ? (count > 1 ? '关联 ' + count + ' 个工单' : '关联工单') : '';
       },
       worklogCellClass(cell, member) {
         return {
@@ -756,20 +784,48 @@
         const item = picker.items[picker.active];
         if (item) this.worklogPickTicket(item);
       },
+      worklogTicketLinked(ticketId) {
+        const row = this.worklogForm.content[this.worklogTicketPicker.row];
+        const id = Number(ticketId);
+        return !!(row && Array.isArray(row.ticket_ids) && row.ticket_ids.includes(id));
+      },
+      worklogTicketPickedCount() {
+        const row = this.worklogForm.content[this.worklogTicketPicker.row];
+        return row && Array.isArray(row.ticket_ids) ? row.ticket_ids.length : 0;
+      },
       worklogPickTicket(item) {
         const picker = this.worklogTicketPicker;
         const row = this.worklogForm.content[picker.row];
         if (!item || !row) return;
-        row.ticket_id = item.id;
-        row.ticket = item;
-        this.worklogCloseTicketPicker();
-        this.worklogFocusRow(picker.row);
+        const id = Number(item.id);
+        if (!Number.isInteger(id) || id <= 0) return;
+        const ids = Array.isArray(row.ticket_ids) ? row.ticket_ids.slice() : [];
+        const tickets = Array.isArray(row.tickets) ? row.tickets.slice() : [];
+        const linked = ids.indexOf(id);
+        if (linked >= 0) {
+          ids.splice(linked, 1);
+          row.tickets = tickets.filter((t) => Number(t && t.id) !== id);
+        } else {
+          ids.push(id);
+          row.tickets = tickets.concat([{ ...item, id }]);
+        }
+        row.ticket_ids = ids;
+        this.$nextTick(() => {
+          const el = document.querySelector('.wl-ticket-search input');
+          if (el) el.focus();
+        });
       },
-      worklogUnlinkTicket(index) {
+      worklogUnlinkTicket(index, ticketId) {
         const row = this.worklogForm.content[index];
         if (!row || this.worklogFormReadOnly) return;
-        row.ticket_id = null;
-        row.ticket = null;
+        const id = Number(ticketId);
+        if (Number.isInteger(id) && id > 0) {
+          row.ticket_ids = (row.ticket_ids || []).filter((x) => Number(x) !== id);
+          row.tickets = (row.tickets || []).filter((t) => Number(t && t.id) !== id);
+        } else {
+          row.ticket_ids = [];
+          row.tickets = [];
+        }
       },
       async worklogOpenTicket(ticketId) {
         if (!ticketId) return;
@@ -787,7 +843,11 @@
         }
       },
       worklogLogHasTicket(log) {
-        return !!(log && (log.content || []).some((line) => line && (line.ticket || line.ticket_id)));
+        return !!(log && (log.content || []).some((line) => line && (
+          (line.tickets && line.tickets.length) ||
+          (line.ticket_ids && line.ticket_ids.length) ||
+          line.ticket || line.ticket_id
+        )));
       },
       async worklogUploadImages(files) {
         if (this.worklogFormReadOnly || this.worklogUploading) return;
@@ -838,12 +898,12 @@
         if (!/^\d{4}-\d{2}-\d{2}$/.test(form.date || '')) { this.worklogFormError = '请选择日期'; return; }
         if (form.date > todayISO()) { this.worklogFormError = '日志日期不能晚于今天'; return; }
         const rows = (form.content || []).map(normalizeWorklogRow);
-        const deletedLink = rows.find((row) => row.ticket_id && !row.ticket);
+        const deletedLink = rows.find((row) => (row.tickets || []).some((t) => t && t.deleted));
         if (deletedLink) { this.worklogFormError = '有工作项关联的工单已被删除，请先移除关联再保存'; return; }
         const content = rows.map((row) => ({
           text: String(row.text || '').trim().slice(0, 300),
-          ticket_id: row.ticket_id || null,
-        })).filter((row) => row.text || row.ticket_id);
+          ticket_ids: row.ticket_ids || [],
+        })).filter((row) => row.text || row.ticket_ids.length);
         const images = (form.images || []).slice();
         if (!content.length && !images.length) { this.worklogFormError = '请至少填写一条工作内容或一张图片'; return; }
         this.worklogFormError = '';

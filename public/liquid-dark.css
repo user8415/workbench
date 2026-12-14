@@ -489,3 +489,9 @@ html:not(.light) .profile-tabs{
 html:not(.light) .profile-tab{height:30px;padding:0 12px}
 html:not(.light) .ptabcount{background:rgba(255,255,255,.10)!important;border:0!important;color:#b7c7d5!important;border-radius:999px!important}
 html:not(.light) .profile-tab.on .ptabcount{background:rgba(10,132,255,.18)!important;color:#9fd0ff!important}
+html:not(.light) .sd-workrow .wl-ticket-chip{background:rgba(10,132,255,.12)!important;border-color:rgba(10,132,255,.22)!important;color:#9fd0ff!important}
+html:not(.light) .sd-workrow .wl-ticket-chip .key{color:#d7ecff!important}
+html:not(.light) .sd-workrow .wl-ticket-chip.deleted{background:rgba(255,69,58,.10)!important;border-color:rgba(255,69,58,.22)!important;color:#ffb3ae!important}
+html:not(.light) .wl-ticket-chipx{color:#9fc6e8!important}
+html:not(.light) .wl-listchip{background:rgba(10,132,255,.12)!important;border-color:rgba(10,132,255,.20)!important;color:#9fd0ff!important}
+html:not(.light) .wl-listchip.deleted{background:rgba(255,69,58,.10)!important;border-color:rgba(255,69,58,.20)!important;color:#ffb3ae!important}
