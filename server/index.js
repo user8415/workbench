@@ -13,6 +13,7 @@ const yauzl = require('yauzl');
 const yazl = require('yazl');
 const { DatabaseSync } = require('node:sqlite');
 const { writeWorkbook } = require('./excel-export');
+const { getCodeStats, invalidateCodeStats } = require('./code-stats');
 
 const PORT = Number(process.env.PORT || 8090);
 const HTTPS_PORT = Number(process.env.HTTPS_PORT || 8443);
@@ -350,6 +351,15 @@ db.exec(`CREATE TABLE IF NOT EXISTS project_work_logs (
 )`);
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_worklog_unique ON project_work_logs(project_id, username, log_date)');
 db.exec('CREATE INDEX IF NOT EXISTS idx_worklog_project_date ON project_work_logs(project_id, log_date)');
+// Git 作者名 → 工作台成员的一次性归属映射（按项目隔离）
+db.exec(`CREATE TABLE IF NOT EXISTS project_git_aliases (
+  project_id INTEGER NOT NULL,
+  author_key TEXT NOT NULL,
+  username TEXT NOT NULL,
+  updated_by TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (project_id, author_key)
+)`);
 // 旧版 tickets 的 UNIQUE(project_id, workpiece_type, operation_id) 会阻止不同模板使用相同主键，重建表
 (function migrateTicketsForTemplates() {
   const info = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='tickets'").get();
@@ -2660,6 +2670,61 @@ app.get('/api/projects/:id/stats', (req, res) => {
     })).sort((a, b) => (b.open + b.done) - (a.open + a.done)),
     trend: months,
   });
+});
+
+// 项目代码贡献：读取 Gogs 裸仓库（git log --numstat），按成员归属聚合
+app.get('/api/projects/:id/code-stats', async (req, res) => {
+  const projectId = Number(req.params.id);
+  if (!isAdminReq(req) && !projectActive(projectId)) return deny(res, '项目已停用');
+  if (!canRead(projectId, req.user)) return deny(res);
+  const project = db.prepare('SELECT id, name, gogs_repo FROM projects WHERE id = ?').get(projectId);
+  if (!project) return res.status(404).json({ error: '项目不存在' });
+  const days = Number(req.query.days) || 30;
+  const force = String(req.query.refresh || '') === '1';
+  try {
+    const data = await getCodeStats({ db, project, days, gogsUrl: GOGS_URL, force });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(data);
+  } catch (e) {
+    console.error('[code-stats]', projectId, e && (e.stack || e.message));
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ available: false, reason: '代码贡献统计失败：' + ((e && e.message) || '未知错误'), days });
+  }
+});
+
+// 作者归属：一次映射后长期生效；按项目隔离，只允许项目管理员/系统管理员
+app.post('/api/projects/:id/code-stats/aliases', (req, res) => {
+  const projectId = Number(req.params.id);
+  if (!isAdminReq(req) && !isProjectAdminUser(projectId, req.user)) return deny(res, '没有权限维护作者归属');
+  const raw = Array.isArray(req.body?.aliases) ? req.body.aliases : [{ author: req.body?.author, username: req.body?.username }];
+  const clean = [];
+  for (const item of raw) {
+    const author = String(item?.author || '').trim();
+    if (!author) continue;
+    const key = author.toLowerCase().replace(/\s+/g, ' ');
+    const username = String(item?.username || '').trim();
+    if (username && !projectMemberExists(projectId, username)) {
+      return res.status(400).json({ error: '项目成员不存在：' + username });
+    }
+    clean.push({ key, username });
+  }
+  if (!clean.length) return res.status(400).json({ error: '没有需要保存的归属' });
+  const ins = db.prepare('INSERT INTO project_git_aliases (project_id, author_key, username, updated_by, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(project_id, author_key) DO UPDATE SET username = excluded.username, updated_by = excluded.updated_by, updated_at = excluded.updated_at');
+  const now = new Date().toISOString();
+  db.exec('BEGIN');
+  try {
+    for (const item of clean) {
+      // 空字符串表示显式「未归属」，阻止邮箱/姓名自动匹配
+      ins.run(projectId, item.key, item.username, req.user, now);
+    }
+    db.exec('COMMIT');
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch {}
+    return res.status(500).json({ error: '保存作者归属失败' });
+  }
+  invalidateCodeStats(projectId);
+  auditLog(req, 'code.alias', { projectId, detail: clean.map((x) => x.key + ' → ' + (x.username || '未归属')).join(' | ').slice(0, 800) });
+  res.json({ ok: true, updated: clean.length });
 });
 
 // 工单统计（管理后台）：周期、返修率、按项目/负责人、月度趋势
