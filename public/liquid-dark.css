@@ -426,11 +426,11 @@ html:not(.light) .mc-pager button{background:rgba(255,255,255,.07)!important;bor
 
 /* layout base for components whose geometry lives in the light layer */
 html:not(.light) .btn,
-html:not(.light) .iconbtn,
 html:not(.light) .sd-save,
 html:not(.light) .sd-cancel,
 html:not(.light) .batchbtn,
 html:not(.light) .pno{position:relative;overflow:hidden;isolation:isolate}
+html:not(.light) .iconbtn{position:relative;overflow:visible;isolation:isolate}
 
 html:not(.light) .lg-slide{
   position:relative;display:flex;align-items:center;justify-content:center;

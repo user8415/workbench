@@ -9,7 +9,6 @@
 
 /* ---------- Button: swell + pointer light ---------- */
 html.light .btn,
-html.light .iconbtn,
 html.light .sd-save,
 html.light .sd-cancel,
 html.light .batchbtn,
@@ -18,6 +17,13 @@ html.light .pno{
   overflow:hidden;
   isolation:isolate;
 }
+/* round icon buttons own the notification badge outside their circle */
+html.light .iconbtn{
+  position:relative;
+  overflow:visible;
+  isolation:isolate;
+}
+html.light .iconbtn::before{inset:0;border-radius:inherit}
 html.light .btn::before,
 html.light .iconbtn::before,
 html.light .sd-save::before,
