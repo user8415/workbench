@@ -3726,6 +3726,14 @@ const app = createApp({
       const y = d.getFullYear() === new Date().getFullYear() ? '' : d.getFullYear() + '-';
       return y + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
     },
+    codeDayLabel(date) {
+      const s = String(date || '');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+      const d = new Date(s + 'T00:00:00');
+      const week = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+      const prefix = s.slice(0, 4) === String(new Date().getFullYear()) ? s.slice(5) : s.slice(2);
+      return prefix + ' ' + week[d.getDay()];
+    },
     codeBarH(v, max) {
       const n = Number(v || 0);
       if (!n) return '0%';

@@ -268,3 +268,35 @@ html.light .codefile-item small{color:#93a7b6}
 html.light .codefile-empty{color:#93a7b6}
 html.light .codefile-empty.err{color:#be123c}
 html.light .codefile-foot{border-color:rgba(13,34,51,.06);color:#93a7b6}
+
+/* 按天代码更改量 */
+.cstats-daily{margin:10px 16px 0;border:1px solid rgba(255,255,255,.07);border-radius:11px;background:rgba(255,255,255,.015);overflow:hidden}
+.cstats-dailyhead{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.06);font-size:8px;color:var(--ink3)}
+.cstats-dailyhead b{font-size:9px;color:var(--ink2);font-weight:700}
+.cstats-dailyhead .right{margin-left:auto;color:var(--ink4)}
+.cstats-dailytable{max-height:236px;overflow:auto;scrollbar-width:thin}
+.cstats-dailyrow{display:grid;grid-template-columns:130px 58px 100px 100px 100px 64px;align-items:center;padding:0 12px;min-height:28px;border-bottom:1px solid rgba(255,255,255,.045);font-size:8.5px;color:var(--ink3)}
+.cstats-dailyrow:last-child{border-bottom:0}
+.cstats-dailyrow.head{position:sticky;top:0;z-index:1;min-height:25px;background:rgba(10,30,46,.98);font-size:7.5px;color:var(--ink4);border-bottom:1px solid rgba(255,255,255,.07)}
+.cstats-dailyrow .date{color:var(--ink2);font-weight:600;white-space:nowrap}
+.cstats-dailyrow .num{font-variant-numeric:tabular-nums}
+.cstats-dailyrow .add{color:#5ee0b6;font-variant-numeric:tabular-nums}
+.cstats-dailyrow .del{color:#ff9aab;font-variant-numeric:tabular-nums}
+.cstats-dailyrow .net{font-size:9px;font-weight:700;font-variant-numeric:tabular-nums}
+.cstats-dailyrow .net.up{color:#5ee0b6}.cstats-dailyrow .net.down{color:#ff9aab}
+.cstats-dailyrow .auth{color:var(--ink4);font-size:7.5px}
+.cstats-dailyrow.today{background:rgba(10,132,255,.08)}
+html.light .cstats-daily{border-color:rgba(13,34,51,.07);background:#fff}
+html.light .cstats-dailyhead{border-color:rgba(13,34,51,.06);color:#7b90a2}
+html.light .cstats-dailyhead b{color:#173f58}
+html.light .cstats-dailyhead .right{color:#93a7b6}
+html.light .cstats-dailyrow{border-color:rgba(13,34,51,.045);color:#71889a}
+html.light .cstats-dailyrow.head{background:#fbfdff;color:#8aa0b2;border-color:rgba(13,34,51,.055)}
+html.light .cstats-dailyrow .date{color:#173f58}
+html.light .cstats-dailyrow .add{color:#0b8a66}
+html.light .cstats-dailyrow .del{color:#d45a70}
+html.light .cstats-dailyrow .net.up{color:#0b8a66}
+html.light .cstats-dailyrow .net.down{color:#d92d4b}
+html.light .cstats-dailyrow .auth{color:#93a7b6}
+html.light .cstats-dailyrow.today{background:#f0f9ff}
+@media(max-width:760px){.cstats-dailyrow{grid-template-columns:100px 44px 78px 78px 78px 50px;padding:0 8px;font-size:8px}}

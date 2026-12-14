@@ -36,7 +36,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/liquid-controls.css?v=20261212c3">
 <link rel="stylesheet" href="/liquid-components.css?v=20261214p9">
 <link rel="stylesheet" href="/liquid-dark.css?v=20261214d5">
-<link rel="stylesheet" href="/code-stats.css?v=20261214c8">
+<link rel="stylesheet" href="/code-stats.css?v=20261214c9">
 </head>
 <body>
 <div class="bg"><div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div><div class="orb o4"></div><div class="caustic"></div><div class="grain"></div></div>
@@ -516,6 +516,26 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                     <div class="cstats-wv"><i class="a" :style="{height: codeBarH(b.add, codeMaxTrend)}"></i><i class="d" :style="{height: codeBarH(b.del, codeMaxTrend)}"></i></div>
                     <span class="wlab">{{ b.label }}</span>
                   </div>
+                </div>
+              </div>
+
+              <div class="cstats-daily">
+                <div class="cstats-dailyhead">
+                  <b>按天代码更改量</b>
+                  <span>{{ codeFile ? '指定文件 · 全部行计入' : '仅列出有提交的日期 · test 已排除' }}</span>
+                  <span class="right">{{ codeStats.daily.length }} 天</span>
+                </div>
+                <div class="cstats-dailytable">
+                  <div class="cstats-dailyrow head"><span>日期</span><span>提交</span><span>新增</span><span>删除</span><span>净增</span><span>作者</span></div>
+                  <div v-for="d in codeStats.daily" :key="d.date" class="cstats-dailyrow" :class="{today: d.date===worklogToday}">
+                    <span class="date">{{ codeDayLabel(d.date) }}</span>
+                    <span class="num">{{ fmtNum(d.commits) }}</span>
+                    <span class="add">+{{ fmtNum(d.add) }}</span>
+                    <span class="del">−{{ fmtNum(d.del) }}</span>
+                    <b class="net" :class="{up: d.net>=0, down: d.net<0}">{{ fmtSigned(d.net) }}</b>
+                    <span class="auth">{{ d.authors }} 人</span>
+                  </div>
+                  <div v-if="!codeStats.daily.length" class="cstats-empty small">该范围暂无提交</div>
                 </div>
               </div>
 
@@ -2379,7 +2399,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/worklog.js?v=20261214w11"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261214z102"></script>
+<script src="/app.js?v=20261214z103"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-lens.js?v=20261212ll18"></script>
 <script src="/liquid-components.js?v=20261212p3"></script>

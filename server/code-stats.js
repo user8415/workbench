@@ -438,6 +438,42 @@ async function getCodeStats({ db, project, days = 30, gogsUrl = '', force = fals
     del: trendMap[i].del,
   }));
 
+  // 按自然日统计：提交数、非 test 新增/删除、净增、涉及作者数
+  const dailyMap = new Map();
+  const dayEntry = (ts) => {
+    const k = dateKey(ts);
+    let d = dailyMap.get(k);
+    if (!d) {
+      d = { date: k, commits: 0, add: 0, del: 0, testAdd: 0, testDel: 0, authors: new Set() };
+      dailyMap.set(k, d);
+    }
+    return d;
+  };
+  for (const c of commits) {
+    const d = dayEntry(c.ts);
+    d.commits += 1;
+    d.authors.add(normalizeAuthor(c.name));
+  }
+  for (const c of pyCommits) {
+    const d = dayEntry(c.ts);
+    d.add += c.add;
+    d.del += c.del;
+    d.testAdd += c.testAdd;
+    d.testDel += c.testDel;
+  }
+  const daily = [...dailyMap.values()]
+    .map((d) => ({
+      date: d.date,
+      commits: d.commits,
+      add: d.add,
+      del: d.del,
+      net: d.add - d.del,
+      testAdd: d.testAdd,
+      testDel: d.testDel,
+      authors: d.authors.size,
+    }))
+    .sort((a, b) => b.date.localeCompare(a.date));
+
   const recent = commits
     .slice()
     .sort((a, b) => b.ts - a.ts)
@@ -496,6 +532,7 @@ async function getCodeStats({ db, project, days = 30, gogsUrl = '', force = fals
       };
     }).sort((a, b) => (b.commits - a.commits) || (b.pyAdd - a.pyAdd)),
     trend,
+    daily,
     concentration: {
       top1: totalAdd ? Number(((top1 / totalAdd) * 100).toFixed(1)) : 0,
       top3: totalAdd ? Number(((top / totalAdd) * 100).toFixed(1)) : 0,
