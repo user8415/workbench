@@ -567,3 +567,13 @@ html.light .panel,html.light .stat,html.light .tplcard,html.light .wl-grid,html.
 
 /* 去掉玻璃内部的白色薄膜层，避免把内容洗淡；高光只保留边框层 */
 html.light .glass::after{display:none!important}
+
+/* 日志工作项的自动换行文本域：不要继承全局 textarea 的填充/边框 */
+html.light .sd-workrow .wl-workfield textarea{
+  background:transparent!important;border:0!important;border-radius:0!important;
+  box-shadow:none!important;min-height:42px!important;padding:11px 10px!important;
+  line-height:20px!important;resize:none!important;
+}
+html.light .sd-workrow .wl-workfield textarea:focus{
+  background:transparent!important;border:0!important;box-shadow:none!important;outline:none!important;
+}

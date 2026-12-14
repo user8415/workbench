@@ -495,3 +495,13 @@ html:not(.light) .sd-workrow .wl-ticket-chip.deleted{background:rgba(255,69,58,.
 html:not(.light) .wl-ticket-chipx{color:#9fc6e8!important}
 html:not(.light) .wl-listchip{background:rgba(10,132,255,.12)!important;border-color:rgba(10,132,255,.20)!important;color:#9fd0ff!important}
 html:not(.light) .wl-listchip.deleted{background:rgba(255,69,58,.10)!important;border-color:rgba(255,69,58,.20)!important;color:#ffb3ae!important}
+
+/* 日志工作项的自动换行文本域：不要继承全局 textarea 的填充/边框 */
+html:not(.light) .sd-workrow .wl-workfield textarea{
+  background:transparent!important;border:0!important;border-radius:0!important;
+  box-shadow:none!important;min-height:42px!important;padding:11px 10px!important;
+  line-height:20px!important;resize:none!important;
+}
+html:not(.light) .sd-workrow .wl-workfield textarea:focus{
+  background:transparent!important;border:0!important;box-shadow:none!important;
+}

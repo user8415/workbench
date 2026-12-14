@@ -602,6 +602,7 @@
         this.worklogDrawerMode = 'edit';
         this.worklogDrawerOpen = true;
         this.notifOpen = false;
+        this.$nextTick(() => this.worklogAutoGrowAll());
       },
       worklogCloseDrawer() {
         this.worklogCloseTicketPicker();
@@ -692,15 +693,29 @@
       worklogFocusRow(index) {
         // 注意：应用模板是多根节点，this.$el 只指向第一个根元素，必须用 document 查询
         this.$nextTick(() => {
-          const el = document.querySelector('.worklog-drawer [data-wl-row="' + index + '"] input');
+          const el = document.querySelector('.worklog-drawer [data-wl-row="' + index + '"] textarea');
           if (el) el.focus();
         });
+      },
+      // 输入超过一行时让文本域自动长高（最多 160px，再多就内部滚动）
+      worklogAutoGrow(el) {
+        if (!el || !el.style) return;
+        el.style.height = 'auto';
+        const max = 160;
+        const next = Math.max(42, Math.min(el.scrollHeight, max));
+        el.style.height = next + 'px';
+        el.style.overflowY = el.scrollHeight > max ? 'auto' : 'hidden';
+      },
+      worklogAutoGrowAll() {
+        const nodes = document.querySelectorAll('.worklog-drawer .wl-workfield textarea');
+        for (const el of nodes) this.worklogAutoGrow(el);
       },
       worklogAddWorkRow() {
         if (this.worklogForm.content.length >= MAX_ROWS) return;
         this.worklogCloseTicketPicker();
         this.worklogForm.content.push(blankWorklogRow());
         this.worklogFocusRow(this.worklogForm.content.length - 1);
+        this.$nextTick(() => this.worklogAutoGrowAll());
       },
       worklogRemoveWorkRow(index) {
         this.worklogCloseTicketPicker();

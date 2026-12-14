@@ -30,12 +30,12 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/liquid-tabs.css?v=20261207t6">
 <link rel="stylesheet" href="/liquid-lens.css?v=20261212ll18">
 <link rel="stylesheet" href="/banners.css?v=20261204b3">
-<link rel="stylesheet" href="/worklog.css?v=20261214w15">
+<link rel="stylesheet" href="/worklog.css?v=20261214w16">
 <link rel="stylesheet" href="/model-preview.css?v=20261210m2">
-<link rel="stylesheet" href="/liquid-clear.css?v=20261212lg7">
+<link rel="stylesheet" href="/liquid-clear.css?v=20261212lg8">
 <link rel="stylesheet" href="/liquid-controls.css?v=20261212c3">
 <link rel="stylesheet" href="/liquid-components.css?v=20261214p9">
-<link rel="stylesheet" href="/liquid-dark.css?v=20261214d4">
+<link rel="stylesheet" href="/liquid-dark.css?v=20261214d5">
 </head>
 <body>
 <div class="bg"><div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div><div class="orb o4"></div><div class="caustic"></div><div class="grain"></div></div>
@@ -694,7 +694,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                         <div class="wl-worktop">
                           <i>{{ idx+1 }}</i>
                           <div class="wl-workfield">
-                            <input v-model="line.text" maxlength="300" :placeholder="'第 ' + (idx+1) + ' 条：今天做了什么'" :disabled="worklogFormReadOnly" @keydown.enter.prevent="worklogWorkEnter(idx)">
+                            <textarea v-model="line.text" rows="1" maxlength="300" :placeholder="'第 ' + (idx+1) + ' 条：今天做了什么'" :disabled="worklogFormReadOnly" @input="worklogAutoGrow($event.target)" @keydown.enter.prevent="worklogWorkEnter(idx)"></textarea>
                           </div>
                           <button v-if="!worklogFormReadOnly" type="button" class="wl-workdel" title="删除这条" @click="worklogRemoveWorkRow(idx)">×</button>
                         </div>
@@ -2132,7 +2132,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/vendor/vue.global.prod.js"></script>
 <script src="/ui-select.js?v=20261212u1"></script>
 <script src="/ui-combo.js?v=20261202y"></script>
-<script src="/worklog.js?v=20261214w10"></script>
+<script src="/worklog.js?v=20261214w11"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
 <script src="/app.js?v=20261212z88"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
