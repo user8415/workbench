@@ -60,7 +60,7 @@
 .cstats-active b{font-size:9.5px;color:var(--ink2);font-weight:650}
 .cstats-active small{display:block;font-size:7.5px;color:var(--ink3);margin-top:2px;white-space:nowrap}
 .cstats-mods{display:flex;flex-wrap:wrap;gap:3px;min-width:0}
-.cstats-mods i{font-style:normal;font-size:7px;color:var(--ink3);background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.07);border-radius:4px;padding:1px 4px;white-space:nowrap}
+.cstats-mods i{display:inline-block;vertical-align:top;max-width:190px;overflow:hidden;text-overflow:ellipsis;font-style:normal;font-size:7px;color:var(--ink3);background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.07);border-radius:4px;padding:1px 4px;white-space:nowrap}
 .cstats-nomod{font-size:7.5px;color:var(--ink4)}
 
 .cstats-tag{display:inline-flex;align-items:center;height:17px;padding:0 5px;border-radius:5px;font-size:7.5px;font-weight:650;border:1px solid transparent;white-space:nowrap}

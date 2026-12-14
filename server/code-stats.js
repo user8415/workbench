@@ -37,10 +37,14 @@ function isTestPath(file) {
 }
 
 function moduleLabel(file) {
-  const first = String(file || '').replace(/\\/g, '/').split('/')[0] || '';
-  let s = first.replace(/^fixture_/i, '').replace(/_subsystem$/i, '');
-  if (!s) s = '其他';
-  return s.length > 16 ? s.slice(0, 16) : s;
+  const parts = String(file || '').replace(/\\/g, '/').split('/').filter(Boolean);
+  if (parts.length > 1) parts.pop(); // 去掉文件名，只保留文件夹
+  if (!parts.length) return '根目录';
+  const shorten = (s) => String(s).replace(/^fixture_/i, '').replace(/_subsystem$/i, '');
+  const first = shorten(parts[0]);
+  const second = parts[1] ? shorten(parts[1]) : '';
+  const label = second ? first + '/' + second : first;
+  return label || '其他';
 }
 
 function resolveRepo(gogsRepo) {

@@ -36,7 +36,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/liquid-controls.css?v=20261212c3">
 <link rel="stylesheet" href="/liquid-components.css?v=20261214p9">
 <link rel="stylesheet" href="/liquid-dark.css?v=20261214d5">
-<link rel="stylesheet" href="/code-stats.css?v=20261214c6">
+<link rel="stylesheet" href="/code-stats.css?v=20261214c7">
 </head>
 <body>
 <div class="bg"><div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div><div class="orb o4"></div><div class="caustic"></div><div class="grain"></div></div>
@@ -446,7 +446,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                     <div class="cstats-share"><b>{{ a.share }}%</b><span class="sbar"><i :style="{width: Math.min(100, a.share) + '%'}"></i></span></div>
                     <div class="cstats-active"><b>{{ a.activeDays }} 天</b><small>{{ codeTime(a.lastCommit) }}</small></div>
                     <span class="cstats-tag" :class="a.structure==='refactor' ? 'refactor' : (a.structure==='grow' ? 'grow' : 'neutral')">{{ codeStructureLabel(a) }}</span>
-                    <div class="cstats-mods"><i v-for="m in a.modules" :key="m">{{ m }}</i><span v-if="!a.modules || !a.modules.length" class="cstats-nomod">—</span></div>
+                    <div class="cstats-mods"><i v-for="m in a.modules" :key="m" :title="m">{{ m }}</i><span v-if="!a.modules || !a.modules.length" class="cstats-nomod">—</span></div>
                   </div>
                   <div v-if="codeUnmatched.length" class="cstats-row cstats-unmatched" :class="{clickable: canManageCodeAliases}" @click="canManageCodeAliases && openCodeAliasModal()">
                     <span class="cstats-rank">–</span>
