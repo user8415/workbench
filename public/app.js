@@ -4896,7 +4896,7 @@ const app = createApp({
       return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
     },
     fileExt(name) {
-      if (/\.(step|stp)$/i.test(name)) return 'model';
+      if (/\.(step|stp|fcstd)$/i.test(name)) return 'model';
       if (/\.(zip|rar|7z)$/i.test(name)) return 'zip';
       if (/\.pdf$/i.test(name)) return 'pdf';
       if (/\.(docx?|docm|dotx?|odt|ott|rtf|wps)$/i.test(name)) return 'doc';
@@ -4912,7 +4912,7 @@ const app = createApp({
       if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'avif', 'ico'].includes(ext)) return 'image';
       if (['mp4', 'webm', 'ogv', 'mov', 'm4v'].includes(ext)) return 'video';
       if (['mp3', 'wav', 'm4a', 'aac', 'flac', 'oga', 'ogg'].includes(ext)) return 'audio';
-      if (['step', 'stp'].includes(ext)) return 'model';
+      if (['step', 'stp', 'fcstd'].includes(ext)) return 'model';
       if (ext === 'pdf') return 'pdf';
       if (['doc', 'docx', 'docm', 'dot', 'dotx', 'odt', 'ott', 'rtf', 'wps'].includes(ext)) return 'word';
       if (['xls', 'xlsx', 'xlsm', 'xlsb', 'ods', 'ots', 'csv', 'tsv', 'et'].includes(ext)) return 'excel';
@@ -4978,7 +4978,7 @@ const app = createApp({
       if (!this.stepviewerPromise) {
         this.stepviewerPromise = new Promise((resolve, reject) => {
           const s = document.createElement('script');
-          s.src = '/vendor/stepviewer/stepviewer.js?v=20261210s15';
+          s.src = '/vendor/stepviewer/stepviewer.js?v=20261214s16';
           s.onload = () => resolve();
           s.onerror = () => reject(new Error('3D 查看器脚本加载失败'));
           document.head.appendChild(s);
@@ -5009,10 +5009,13 @@ const app = createApp({
           if (this.preview && this.preview._seq === seq && p && typeof p.percent === 'number') this.pmProgress = p.percent;
         };
         // 之前触发过服务器兜底的文件：直接取已缓存网格，不再白跑一遍必失败的 WASM 解析
+        // FCStd 不走服务器 STEP 三角化，跳过这个查询避免无意义的 400
         let cached = null;
-        try {
-          cached = await this.api('/api/files/step-mesh/cache?' + new URLSearchParams({ path: rel }).toString());
-        } catch (e) { cached = null; }
+        if (/\.(stp|step)$/i.test(file.name)) {
+          try {
+            cached = await this.api('/api/files/step-mesh/cache?' + new URLSearchParams({ path: rel }).toString());
+          } catch (e) { cached = null; }
+        }
         if (!this.preview || this.preview._seq !== seq) return;
         let out;
         if (cached && cached.available) {
@@ -5031,7 +5034,7 @@ const app = createApp({
           try {
             out = await viewer.load(buf, { onProgress: progress });
           } catch (err) {
-            if (!err || err.code !== 'EMPTY_MESH') throw err;
+            if (!err || err.code !== 'EMPTY_MESH' || !/\.(stp|step)$/i.test(file.name)) throw err;
             if (!this.preview || this.preview._seq !== seq) return;
             // 该文件 occt-import-js（WASM）读出实体树却生成 0 三角面，原生 OCCT
             // 可以正常网格化：交给服务器三角化，再按同样的 result 结构重建场景。

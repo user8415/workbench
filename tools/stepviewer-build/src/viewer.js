@@ -1,6 +1,6 @@
-/* 工作台 STEP 查看器入口：把 AIfix_contouring_front 的 stepParser + useThreeScene
-   打包成挂到 window.StepViewer 的 IIFE，供无构建步骤的工作台直接使用。 */
-import { initParser, parseStepBuffer, buildThreeScene } from './stepParser.js';
+/* 工作台 3D 查看器入口：STEP + FCStd，打包成挂到 window.StepViewer 的 IIFE。 */
+import { initParser, parseStepBuffer, parseBrepBuffer, buildThreeScene } from './stepParser.js';
+import { parseFcstd, applyBrepJob, MESH_PARAMS } from './fcstdParser.js';
 import { useThreeScene } from './useThreeScene.js';
 
 const STEPVIEWER_BASE = (() => {
@@ -40,10 +40,14 @@ function createViewer(container) {
   function ensureParseWorker() {
     if (parseWorker) return parseWorker;
     if (typeof Worker === 'undefined') throw new Error('当前浏览器不支持 Web Worker');
-    parseWorker = new Worker(STEPVIEWER_BASE + 'step-worker.js');
+    parseWorker = new Worker(STEPVIEWER_BASE + 'step-worker.js?v=20261214s16');
     parseWorker.onmessage = (ev) => {
       const d = ev.data || {};
       if (!parsePending || d.id !== parsePending.id) return;
+      if (d.progress) {
+        if (parsePending.onProgress) parsePending.onProgress(d.progress);
+        return;
+      }
       const p = parsePending;
       parsePending = null;
       if (d.ok) p.resolve(d.result);
@@ -58,13 +62,26 @@ function createViewer(container) {
     };
     return parseWorker;
   }
-  function parseInWorker(buffer) {
+  function parseInWorker(buffer, onProgress) {
     const w = ensureParseWorker();
     const id = ++parseSeq;
     return new Promise((resolve, reject) => {
-      parsePending = { id, resolve, reject };
+      parsePending = { id, resolve, reject, onProgress };
       // 不 transfer 输入 buffer：worker 失败时还能回退主线程解析
       w.postMessage({ id, buffer, wasmUrl: STEPVIEWER_BASE + 'occt-import-js.wasm' });
+    });
+  }
+  function parseBrepInWorker(jobs, onProgress) {
+    const w = ensureParseWorker();
+    const id = ++parseSeq;
+    return new Promise((resolve, reject) => {
+      parsePending = { id, resolve, reject, onProgress };
+      // BREP 字节不 transfer：worker 失败时主线程还要用同一份数据兜底
+      w.postMessage({
+        id, type: 'brep', jobs,
+        wasmUrl: STEPVIEWER_BASE + 'occt-import-js.wasm',
+        params: MESH_PARAMS,
+      });
     });
   }
   async function parseAsync(buffer, opts) {
@@ -74,7 +91,7 @@ function createViewer(container) {
     }
     const t0 = Date.now();
     try {
-      const r = await parseInWorker(buffer);
+      const r = await parseInWorker(buffer, opts && opts.onProgress);
       try { window.__stepParseMode = 'worker'; window.__stepParseMs = Date.now() - t0; } catch (e2) {}
       return r;
     } catch (e) {
@@ -83,6 +100,72 @@ function createViewer(container) {
       try { window.__stepParseMode = 'main'; window.__stepParseErr = String((e && e.message) || e); } catch (e2) {}
       await initParser();
       return parseStepBuffer(buffer);
+    }
+  }
+  function isZipBuffer(buf) {
+    const b = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
+    return b.length >= 4 && b[0] === 0x50 && b[1] === 0x4b && (b[2] === 3 || b[2] === 5 || b[2] === 7);
+  }
+  // FCStd 由多个 BREP 组成：主线程兜底逐个 ReadBrepFile，并应用容器变换与颜色
+  async function parseBrepJobsMain(jobs, onProgress) {
+    await initParser();
+    const results = [];
+    const meshes = [];
+    for (let i = 0; i < jobs.length; i++) {
+      const job = jobs[i];
+      if (onProgress) onProgress(i, jobs.length, job.name);
+      let res = null;
+      try {
+        res = parseBrepBuffer(job.brep, MESH_PARAMS);
+      } catch (e) {
+        results.push({ ok: false, error: String((e && e.message) || e), meshStart: meshes.length, meshCount: 0 });
+        continue;
+      }
+      if (!res || res.success !== true) {
+        results.push({ ok: false, error: 'BREP 解析失败', meshStart: meshes.length, meshCount: 0 });
+        continue;
+      }
+      const start = meshes.length;
+      for (const mesh of (res.meshes || [])) {
+        applyBrepJob(mesh, job);
+        if (!mesh.name) mesh.name = job.name || '';
+        meshes.push(mesh);
+      }
+      results.push({ ok: true, meshStart: start, meshCount: meshes.length - start });
+    }
+    return { results, meshes };
+  }
+  async function parseFcstdAsync(buffer, opts = {}) {
+    const onProgress = opts.onProgress;
+    try {
+      const r = await parseFcstd(buffer, {
+        onPhase: (name, percent) => {
+          if (onProgress) onProgress({ phase: 'parse', message: name, percent });
+        },
+        parseBrepJobs: async (jobs, cb) => {
+          try {
+            return await parseBrepInWorker(jobs, cb);
+          } catch (e) {
+            if (e && e.cancelled) throw e;
+            console.warn('[stepviewer] BREP worker failed, fallback to main thread:', (e && e.message) || e);
+            return parseBrepJobsMain(jobs, cb);
+          }
+        },
+      });
+      if (!r.meshes || !r.meshes.length) {
+        const detail = (r.warnings || []).slice(0, 3).join('；');
+        const err = new Error('FCStd 中没有可显示的实体' + (detail ? '：' + detail : '（可能全是草图、隐藏对象或二进制 BREP）'));
+        err.code = 'EMPTY_MESH';
+        throw err;
+      }
+      try {
+        window.__stepParseMode = 'fcstd';
+        window.__fcstdWarnings = (r.warnings || []).slice(0, 20);
+      } catch (e2) {}
+      return { success: true, meshes: r.meshes, source: 'fcstd', warnings: r.warnings, meta: r.meta };
+    } catch (e) {
+      if (e && e.code === 'EMPTY_MESH') throw e;
+      throw new Error('FCStd 解析失败：' + ((e && e.message) || e));
     }
   }
   function pickAt(event) {
@@ -173,7 +256,9 @@ function createViewer(container) {
   }
   return {
     async load(arrayBuffer, opts = {}) {
-      const result = await parseAsync(arrayBuffer, opts);
+      const result = isZipBuffer(arrayBuffer)
+        ? await parseFcstdAsync(arrayBuffer, opts)
+        : await parseAsync(arrayBuffer, opts);
       return buildFromResult(result, opts);
     },
     // 服务器端 OCP 三角化结果：meta.meshes 记录了每段在二进制里的字节偏移，

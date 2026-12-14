@@ -104,6 +104,20 @@ export function parseStepBuffer(fileBuffer) {
   }
 }
 
+/**
+ * 解析单个 FCStd BREP 条目（主线程兜底用）。
+ * @param {Uint8Array|ArrayBuffer} fileBuffer
+ * @param {object|null} params
+ */
+export function parseBrepBuffer(fileBuffer, params) {
+  if (!initialized || !occt) {
+    throw new Error('StepParser 未初始化，请先调用 await initParser()')
+  }
+  const buffer = fileBuffer instanceof Uint8Array ? fileBuffer : new Uint8Array(fileBuffer)
+  if (!buffer || buffer.byteLength === 0) throw new Error('BREP 文件为空')
+  return occt.ReadBrepFile(buffer, params || null)
+}
+
 // ==================== Three.js 场景构建 ====================
 
 /**
