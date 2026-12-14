@@ -36,7 +36,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/liquid-controls.css?v=20261212c3">
 <link rel="stylesheet" href="/liquid-components.css?v=20261214p9">
 <link rel="stylesheet" href="/liquid-dark.css?v=20261214d5">
-<link rel="stylesheet" href="/code-stats.css?v=20261214c7">
+<link rel="stylesheet" href="/code-stats.css?v=20261214c8">
 </head>
 <body>
 <div class="bg"><div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div><div class="orb o4"></div><div class="caustic"></div><div class="grain"></div></div>
@@ -382,7 +382,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 
           <div class="panel glass cstats-panel">
             <div class="cstats-head">
-              <div class="cstats-title"><b>代码贡献</b><span>{{ codeStats && codeStats.repo ? codeStats.repo : 'Gogs 仓库' }}<template v-if="codeStats && codeStats.branch"> · Git {{ codeStats.branch }}</template> · Python 非测试口径</span></div>
+              <div class="cstats-title"><b>代码贡献</b><span>{{ codeStats && codeStats.repo ? codeStats.repo : 'Gogs 仓库' }}<template v-if="codeStats && codeStats.branch"> · Git {{ codeStats.branch }}</template> · {{ codeFile ? '指定文件' : codeExtLabel + ' 非测试' }}口径</span></div>
               <div class="cstats-seg">
                 <button v-for="o in codeDayOptions" :key="o.value" type="button" :class="{on: codeStatsDays===o.value}" @click="setCodeDays(o.value)">{{ o.label }}</button>
               </div>
@@ -395,17 +395,28 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                 </button>
               </div>
             </div>
+            <div class="cstats-filterbar">
+              <span class="cstats-flabel">后缀</span>
+              <ui-select v-model="codeExt" class="cstats-extselect" size="xs" :options="codeExtOptions" @change="setCodeExt"></ui-select>
+              <span class="cstats-vline"></span>
+              <button type="button" class="cstats-filebtn" :class="{on: !!codeFile}" :title="codeFile || '选择单个文件统计'" @click="openCodeFilePicker($event)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/><path d="M9 3h6v6H9z"/></svg>
+                <span>{{ codeFile ? codeFileLabel : '全部文件' }}</span>
+              </button>
+              <button v-if="codeFile" type="button" class="cstats-fileclear" title="清除文件筛选" @click="clearCodeFile">×</button>
+              <span class="cstats-filterhint">{{ codeFile ? codeFile : '按后缀统计；可再指定单个文件' }}</span>
+            </div>
             <div v-if="codeStatsLoading && !codeStats" class="cstats-empty">正在统计代码贡献…</div>
             <div v-else-if="codeStatsError || !codeStats || codeStats.available===false" class="cstats-empty err">{{ codeStatsError || (codeStats && codeStats.reason) || '代码贡献统计不可用' }}</div>
             <template v-else>
               <div class="cstats-kpis">
                 <div class="cstats-kpi">
-                  <div class="k">有效提交 <em>非合并 commit</em></div>
+                  <div class="k">有效提交 <em>当前筛选 · 非合并 commit</em></div>
                   <div class="v">{{ fmtNum(codeStats.totals.commits) }}<small>次</small></div>
                   <div class="d">{{ codeStats.totals.authors }} 位成员 · {{ codeStats.totals.identities }} 个作者身份 · {{ codeStats.totals.activeDays }} 个活跃日</div>
                 </div>
                 <div class="cstats-kpi">
-                  <div class="k">Python 非测试 <em>.py</em></div>
+                  <div class="k">{{ codeFile ? '指定文件' : codeExtLabel + ' 非测试' }} <em>.{{ codeExt }}</em></div>
                   <div class="v" :class="{neg: codeStats.totals.pyNet < 0}">{{ fmtSigned(codeStats.totals.pyNet) }}<small>净增</small></div>
                   <div class="d">
                     <span class="add">+{{ fmtNum(codeStats.totals.pyAdd) }}</span>
@@ -420,9 +431,9 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                   <div class="d">Top3 占新增 {{ codeStats.concentration.top3 }}%</div>
                 </div>
                 <div class="cstats-kpi">
-                  <div class="k">测试代码 <em>未计入</em></div>
+                  <div class="k">测试代码 <em>{{ codeFile ? '指定文件不拆分' : '未计入' }}</em></div>
                   <div class="v addv">+{{ fmtNum(codeStats.totals.testAdd) }}<small>行</small></div>
-                  <div class="d">占主代码新增 {{ codeStats.totals.testPct }}% · {{ fmtNum(codeStats.totals.testDel) }} 行删除</div>
+                  <div class="d">{{ codeFile ? '指定文件统计时，全部行计入主代码量' : '占主代码新增 ' + codeStats.totals.testPct + '% · ' + fmtNum(codeStats.totals.testDel) + ' 行删除' }}</div>
                 </div>
               </div>
 
@@ -497,7 +508,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
               </div>
 
               <div class="cstats-trend">
-                <div class="cstats-trendhead"><b>{{ codeRangeLabel }} Python 代码量</b><span class="lg"><i></i>新增</span><span class="lg d"><i></i>删除</span><span class="note">{{ codeRangeNote }} · 数字为有效提交</span></div>
+                <div class="cstats-trendhead"><b>{{ codeRangeLabel }} {{ codeFile ? '指定文件' : codeExtLabel }} 代码量</b><span class="lg"><i></i>新增</span><span class="lg d"><i></i>删除</span><span class="note">{{ codeRangeNote }} · 数字为有效提交</span></div>
                 <div v-if="!codeStats.totals.commits" class="cstats-empty small">该范围暂无提交</div>
                 <div v-else class="cstats-weeks">
                   <div v-for="b in codeStats.trend" :key="b.key" class="cstats-wcol">
@@ -509,11 +520,31 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
               </div>
 
               <div class="cstats-foot">
-                <b>口径</b><span>git log --no-merges · 仅 .py · 排除 test / tests / test_*.py / *_test.py / conftest.py</span>
+                <b>口径</b><span v-if="codeFile">git log --no-merges · 指定文件 {{ codeFile }} · 全部行计入</span><span v-else>git log --no-merges · 仅 *.{{ codeExt }} · 排除 test / tests / __tests__ / test_* / *_test / *.test.* / *.spec.*</span>
                 <span class="right">未归属 {{ codeUnmatched.length }} 位 · 数据来自 Gogs 裸仓库</span>
               </div>
             </template>
           </div>
+
+          <teleport to="body">
+            <div v-if="codeFileOpen" class="codefile-mask" @click="closeCodeFilePicker"></div>
+            <div v-if="codeFileOpen" class="codefile-pop" :style="{left: codeFilePos.left + 'px', top: codeFilePos.top + 'px', width: codeFilePos.width + 'px'}" role="dialog" aria-label="选择统计文件" @click.stop>
+              <div class="codefile-search"><input v-model="codeFileQuery" maxlength="120" spellcheck="false" placeholder="搜索文件名或路径，例如 core / planning" @input="codeFileQueryChanged" @keydown.esc.prevent="closeCodeFilePicker"></div>
+              <div class="codefile-scope">当前后缀 <b>.{{ codeExt }}</b><span v-if="codeFileTotal"> · {{ codeFileTotal }} 个文件</span></div>
+              <div class="codefile-list">
+                <div v-if="codeFileLoading" class="codefile-empty">搜索中…</div>
+                <div v-else-if="codeFileError" class="codefile-empty err">{{ codeFileError }}</div>
+                <template v-else>
+                  <button v-for="p in codeFileItems" :key="p" type="button" class="codefile-item" @click="pickCodeFile(p)">
+                    <span class="p">{{ p.split('/').pop() }}</span>
+                    <small>{{ p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '/' }}</small>
+                  </button>
+                  <div v-if="!codeFileItems.length" class="codefile-empty">没有匹配的 .{{ codeExt }} 文件</div>
+                </template>
+              </div>
+              <div class="codefile-foot">显示 {{ codeFileItems.length }} / {{ codeFileTotal }} · 输入路径片段搜索</div>
+            </div>
+          </teleport>
 
           <div class="summary-grid" v-if="summary">
             <div class="panel glass"><div class="block">
@@ -2348,7 +2379,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/worklog.js?v=20261214w11"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261214z99"></script>
+<script src="/app.js?v=20261214z102"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-lens.js?v=20261212ll18"></script>
 <script src="/liquid-components.js?v=20261212p3"></script>

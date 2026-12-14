@@ -13,7 +13,7 @@ const yauzl = require('yauzl');
 const yazl = require('yazl');
 const { DatabaseSync } = require('node:sqlite');
 const { writeWorkbook } = require('./excel-export');
-const { getCodeStats, invalidateCodeStats } = require('./code-stats');
+const { getCodeStats, invalidateCodeStats, listCodeFiles } = require('./code-stats');
 
 const PORT = Number(process.env.PORT || 8090);
 const HTTPS_PORT = Number(process.env.HTTPS_PORT || 8443);
@@ -2682,13 +2682,35 @@ app.get('/api/projects/:id/code-stats', async (req, res) => {
   const days = Number(req.query.days) || 30;
   const force = String(req.query.refresh || '') === '1';
   try {
-    const data = await getCodeStats({ db, project, days, gogsUrl: GOGS_URL, force });
+    const data = await getCodeStats({ db, project, days, gogsUrl: GOGS_URL, force, ext: req.query.ext, file: req.query.file });
     res.setHeader('Cache-Control', 'no-store');
     res.json(data);
   } catch (e) {
     console.error('[code-stats]', projectId, e && (e.stack || e.message));
     res.setHeader('Cache-Control', 'no-store');
     res.json({ available: false, reason: '代码贡献统计失败：' + ((e && e.message) || '未知错误'), days });
+  }
+});
+
+// 指定后缀的文件列表（给「单独文件」筛选器用）
+app.get('/api/projects/:id/code-files', async (req, res) => {
+  const projectId = Number(req.params.id);
+  if (!isAdminReq(req) && !projectActive(projectId)) return deny(res, '项目已停用');
+  if (!canRead(projectId, req.user)) return deny(res);
+  const project = db.prepare('SELECT id, name, gogs_repo FROM projects WHERE id = ?').get(projectId);
+  if (!project) return res.status(404).json({ error: '项目不存在' });
+  try {
+    const data = await listCodeFiles({
+      project,
+      ext: req.query.ext,
+      q: req.query.q,
+      limit: req.query.limit,
+    });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(data);
+  } catch (e) {
+    console.error('[code-files]', projectId, e && (e.stack || e.message));
+    res.json({ available: false, reason: '读取文件列表失败：' + ((e && e.message) || '未知错误'), files: [], total: 0 });
   }
 });
 

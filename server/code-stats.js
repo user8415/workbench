@@ -28,12 +28,24 @@ const shortDateTime = (ts) => {
 };
 const normalizeAuthor = (name) => String(name || '').trim().toLowerCase().replace(/\s+/g, ' ') || '未知';
 
+function normalizeExt(value) {
+  const s = String(value || '').trim().toLowerCase().replace(/^\./, '');
+  return /^[a-z0-9+_-]{1,12}$/.test(s) ? s : 'py';
+}
+
+function normalizeFile(value) {
+  const s = String(value || '').trim().replace(/\\/g, '/').replace(/^\/+/, '');
+  if (!s || s.includes('..') || s.length > 500) return '';
+  return s;
+}
+
 function isTestPath(file) {
   const p = String(file || '').replace(/\\/g, '/');
-  return /(^|\/)(test|tests)\//i.test(p)
-    || /(^|\/)test_[^/]*\.py$/i.test(p)
-    || /_test\.py$/i.test(p)
-    || /(^|\/)conftest\.py$/i.test(p);
+  return /(^|\/)(test|tests|__tests__|spec|specs)\//i.test(p)
+    || /(^|\/)test_[^/]*\.[a-z0-9]+$/i.test(p)
+    || /(^|\/)conftest\.py$/i.test(p)
+    || /(^|\/)[^/]*_test\.[a-z0-9]+$/i.test(p)
+    || /\.(test|spec)\.[a-z0-9]+$/i.test(p);
 }
 
 function moduleLabel(file) {
@@ -77,6 +89,32 @@ async function runGit(repo, args) {
   return stdout;
 }
 
+// HEAD 可能指向尚未提交的默认分支（如 master），而实际提交在 main 上。
+async function resolveRepoRef(repo) {
+  let branch = '';
+  try {
+    branch = (await runGit(repo, ['symbolic-ref', '--short', 'HEAD'])).trim();
+  } catch {}
+  try {
+    await runGit(repo, ['rev-parse', '--verify', '--quiet', 'HEAD']);
+    return { ref: 'HEAD', branch, error: '' };
+  } catch {
+    let fallback = '';
+    try {
+      const out = await runGit(repo, ['for-each-ref', '--sort=-committerdate', '--format=%(refname:short)', 'refs/heads']);
+      fallback = out.trim().split(/\r?\n/).filter(Boolean)[0] || '';
+    } catch {}
+    if (!fallback) {
+      try {
+        const out = await runGit(repo, ['for-each-ref', '--sort=-creatordate', '--format=%(refname:short)', 'refs/tags']);
+        fallback = out.trim().split(/\r?\n/).filter(Boolean)[0] || '';
+      } catch {}
+    }
+    if (!fallback) return { ref: '', branch: '', error: '仓库还没有任何提交（默认分支为空）' };
+    return { ref: fallback, branch: fallback, error: '' };
+  }
+}
+
 function parseCommitLine(line) {
   if (!line.startsWith('COMMIT\t')) return null;
   const parts = line.split('\t');
@@ -102,7 +140,7 @@ function parseCommitLog(text) {
   return out;
 }
 
-function parsePythonLog(text) {
+function parsePythonLog(text, excludeTests = true) {
   const out = [];
   let cur = null;
   for (const line of text.split('\n')) {
@@ -118,8 +156,8 @@ function parsePythonLog(text) {
     const del = Number(parts[1]);
     if (!Number.isFinite(add) || !Number.isFinite(del)) continue;
     const file = parts.slice(2).join('\t');
-    if (!/\.py$/i.test(file)) continue;
-    if (isTestPath(file)) {
+    if (!file) continue;
+    if (excludeTests && isTestPath(file)) {
       cur.testAdd += add;
       cur.testDel += del;
       cur.testFiles += 1;
@@ -220,10 +258,12 @@ function memberResolver(members, displayNames, aliases) {
   };
 }
 
-async function getCodeStats({ db, project, days = 30, gogsUrl = '', force = false }) {
+async function getCodeStats({ db, project, days = 30, gogsUrl = '', force = false, ext: rawExt = 'py', file: rawFile = '' }) {
+  const ext = normalizeExt(rawExt);
+  const file = normalizeFile(rawFile);
   const range = RANGES.has(Number(days)) ? Number(days) : 30;
   const repo = resolveRepo(project.gogs_repo);
-  const key = project.id + '|' + project.gogs_repo + '|' + range;
+  const key = project.id + '|' + project.gogs_repo + '|' + range + '|' + ext + '|' + file;
   const hit = cache.get(key);
   if (!force && hit && Date.now() - hit.at < CACHE_TTL) return hit.data;
   if (!repo) {
@@ -232,6 +272,8 @@ async function getCodeStats({ db, project, days = 30, gogsUrl = '', force = fals
       reason: '未找到 Gogs 裸仓库：' + (project.gogs_repo || '未配置仓库'),
       days: range,
       repo: project.gogs_repo || '',
+      ext,
+      file,
     };
   }
   const started = Date.now();
@@ -245,54 +287,34 @@ async function getCodeStats({ db, project, days = 30, gogsUrl = '', force = fals
   }
   const aliases = db.prepare('SELECT author_key, username FROM project_git_aliases WHERE project_id = ?').all(project.id);
 
-  // HEAD 可能指向尚未提交的默认分支（如 master），而实际提交在 main 上。
-  // 先确认 HEAD 有提交；没有就按最近提交时间挑一个分支/标签。
-  let ref = 'HEAD';
-  let branch = '';
-  try {
-    branch = (await runGit(repo, ['symbolic-ref', '--short', 'HEAD'])).trim();
-  } catch {}
-  try {
-    await runGit(repo, ['rev-parse', '--verify', '--quiet', 'HEAD']);
-  } catch {
-    let fallback = '';
-    try {
-      const out = await runGit(repo, ['for-each-ref', '--sort=-committerdate', '--format=%(refname:short)', 'refs/heads']);
-      fallback = out.trim().split(/\r?\n/).filter(Boolean)[0] || '';
-    } catch {}
-    if (!fallback) {
-      try {
-        const out = await runGit(repo, ['for-each-ref', '--sort=-creatordate', '--format=%(refname:short)', 'refs/tags']);
-        fallback = out.trim().split(/\r?\n/).filter(Boolean)[0] || '';
-      } catch {}
-    }
-    if (!fallback) {
-      return { available: false, reason: '仓库还没有任何提交（默认分支为空）', days: range, repo: project.gogs_repo || '' };
-    }
-    ref = fallback;
-    branch = fallback;
+  const resolved = await resolveRepoRef(repo);
+  if (resolved.error) {
+    return { available: false, reason: resolved.error, days: range, repo: project.gogs_repo || '', ext, file };
   }
+  const ref = resolved.ref;
+  const branch = resolved.branch;
+  const pathspec = file ? ['--', ':(literal)' + file] : ['--', '*.' + ext];
+  const excludeTests = !file;
 
   let commitText = '';
   let pyText = '';
   try {
     commitText = await runGit(repo, [
-      'log', ref, '--since=' + since, '--no-merges', '--format=' + fmt,
+      'log', ref, '--since=' + since, '--no-merges', '--format=' + fmt, ...pathspec,
     ]);
     pyText = await runGit(repo, [
-      'log', ref, '--since=' + since, '--no-merges', '--numstat', '--format=' + fmt,
-      '--', '*.py',
+      'log', ref, '--since=' + since, '--no-merges', '--numstat', '--format=' + fmt, ...pathspec,
     ]);
   } catch (e) {
     const msg = e && e.code === 'ENOENT'
       ? '服务器未安装 git，无法统计代码贡献'
       : '读取 Git 历史失败：' + ((e && e.message) || '未知错误');
     console.error('[code-stats]', project.id, msg);
-    return { available: false, reason: msg, days: range, repo: project.gogs_repo, branch };
+    return { available: false, reason: msg, days: range, repo: project.gogs_repo, branch, ext, file };
   }
 
   const commits = parseCommitLog(commitText);
-  const pyCommits = parsePythonLog(pyText);
+  const pyCommits = parsePythonLog(pyText, excludeTests);
   const identities = new Map();
   const identity = (name, email) => {
     const k = normalizeAuthor(name);
@@ -439,6 +461,8 @@ async function getCodeStats({ db, project, days = 30, gogsUrl = '', force = fals
     available: true,
     repo: project.gogs_repo,
     branch: branch || '',
+    ext,
+    file,
     days: range,
     generated_at: new Date().toISOString(),
     duration_ms: Date.now() - started,
@@ -487,4 +511,37 @@ function invalidateCodeStats(projectId) {
   for (const key of cache.keys()) if (key.startsWith(prefix)) cache.delete(key);
 }
 
-module.exports = { getCodeStats, invalidateCodeStats, RANGES };
+const fileListCache = new Map();
+async function listCodeFiles({ project, ext = 'py', q = '', limit = 60 }) {
+  const codeExt = normalizeExt(ext);
+  const repo = resolveRepo(project.gogs_repo);
+  if (!repo) return { available: false, reason: '未找到 Gogs 裸仓库', ext: codeExt, files: [], total: 0 };
+  const resolved = await resolveRepoRef(repo);
+  if (resolved.error) return { available: false, reason: resolved.error, ext: codeExt, files: [], total: 0 };
+  const key = repo + '|' + resolved.ref;
+  let hit = fileListCache.get(key);
+  if (!hit || Date.now() - hit.at > 300000) {
+    try {
+      const out = await runGit(repo, ['ls-tree', '-r', '--name-only', resolved.ref]);
+      const files = out.split(/\r?\n/).filter(Boolean);
+      hit = { at: Date.now(), files };
+      fileListCache.set(key, hit);
+    } catch (e) {
+      return { available: false, reason: '读取仓库文件列表失败：' + ((e && e.message) || '未知错误'), ext: codeExt, files: [], total: 0 };
+    }
+  }
+  const suffix = '.' + codeExt;
+  const byExt = hit.files.filter((p) => p.toLowerCase().endsWith(suffix));
+  const query = String(q || '').trim().toLowerCase();
+  const matched = query ? byExt.filter((p) => p.toLowerCase().includes(query)) : byExt;
+  const n = Math.min(200, Math.max(1, Number(limit) || 60));
+  return {
+    available: true,
+    branch: resolved.branch,
+    ext: codeExt,
+    total: matched.length,
+    files: matched.slice(0, n),
+  };
+}
+
+module.exports = { getCodeStats, invalidateCodeStats, listCodeFiles, normalizeExt, RANGES };

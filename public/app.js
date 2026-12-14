@@ -311,6 +311,34 @@ const app = createApp({
       codeStatsError: '',
       codeStatsDays: 30,
       codeStatsSeq: 0,
+      codeExt: 'py',
+      codeFile: '',
+      codeFileOpen: false,
+      codeFileQuery: '',
+      codeFileItems: [],
+      codeFileTotal: 0,
+      codeFileLoading: false,
+      codeFileError: '',
+      codeFileSeq: 0,
+      codeFileTimer: null,
+      codeFilePos: { left: 0, top: 0, width: 420 },
+      codeExtOptions: [
+        { value: 'py', label: 'Python (.py)' },
+        { value: 'ts', label: 'TypeScript (.ts)' },
+        { value: 'tsx', label: 'TSX (.tsx)' },
+        { value: 'js', label: 'JavaScript (.js)' },
+        { value: 'jsx', label: 'JSX (.jsx)' },
+        { value: 'vue', label: 'Vue (.vue)' },
+        { value: 'java', label: 'Java (.java)' },
+        { value: 'c', label: 'C (.c)' },
+        { value: 'cpp', label: 'C++ (.cpp)' },
+        { value: 'h', label: 'Header (.h)' },
+        { value: 'go', label: 'Go (.go)' },
+        { value: 'rs', label: 'Rust (.rs)' },
+        { value: 'cs', label: 'C# (.cs)' },
+        { value: 'sh', label: 'Shell (.sh)' },
+        { value: 'sql', label: 'SQL (.sql)' },
+      ],
       codeAliasOpen: false,
       codeAliasRows: [],
       codeAliasSaving: false,
@@ -472,6 +500,14 @@ const app = createApp({
     codeRangeLabel() {
       const opt = this.codeDayOptions.find((x) => x.value === this.codeStatsDays);
       return opt ? opt.label : '1 月';
+    },
+    codeExtLabel() {
+      const opt = this.codeExtOptions.find((x) => x.value === this.codeExt);
+      return opt ? opt.label.replace(/\s*\(.*\)$/, '') : ('.' + this.codeExt);
+    },
+    codeFileLabel() {
+      if (!this.codeFile) return '全部文件';
+      return this.codeFile.split('/').pop();
     },
     codeRangeNote() {
       const opt = this.codeDayOptions.find((x) => x.value === this.codeStatsDays);
@@ -1255,6 +1291,8 @@ const app = createApp({
       if (!selected) return;
       if (selected.enabled === 0) { this.toastMsg('项目已停用', true); return; }
       this.closePageMap();
+      this.codeFile = '';
+      this.closeCodeFilePicker();
       this.expandOwner(this.ownerOfProject(selected));
       const stayWorklog = this.view === 'worklog';
       const staySummary = this.view === 'summary';
@@ -3544,7 +3582,8 @@ const app = createApp({
       this.codeStatsLoading = true;
       this.codeStatsError = '';
       try {
-        const qs = new URLSearchParams({ days: String(this.codeStatsDays) });
+        const qs = new URLSearchParams({ days: String(this.codeStatsDays), ext: this.codeExt });
+        if (this.codeFile) qs.set('file', this.codeFile);
         if (force) qs.set('refresh', '1');
         const data = await this.api('/api/projects/' + this.projectId + '/code-stats?' + qs.toString());
         if (seq !== this.codeStatsSeq) return;
@@ -3559,6 +3598,76 @@ const app = createApp({
     setCodeDays(days) {
       if (this.codeStatsDays === days) return;
       this.codeStatsDays = days;
+      this.closeCodeFilePicker();
+      this.loadCodeStats();
+    },
+    setCodeExt(ext) {
+      this.codeExt = ext || 'py';
+      this.codeFile = '';
+      this.closeCodeFilePicker();
+      this.loadCodeStats();
+    },
+    openCodeFilePicker(event) {
+      const rect = event && event.currentTarget ? event.currentTarget.getBoundingClientRect() : null;
+      const width = Math.min(440, Math.max(300, window.innerWidth - 24));
+      let left = rect ? rect.left : 24;
+      left = Math.max(12, Math.min(left, window.innerWidth - width - 12));
+      let top = rect ? rect.bottom + 6 : 120;
+      top = Math.max(12, Math.min(top, window.innerHeight - 330));
+      this.codeFilePos = { left: Math.round(left), top: Math.round(top), width: Math.round(width) };
+      this.codeFileOpen = true;
+      this.codeFileQuery = '';
+      this.codeFileItems = [];
+      this.codeFileTotal = 0;
+      this.codeFileError = '';
+      this.$nextTick(() => {
+        const el = document.querySelector('.codefile-search input');
+        if (el) el.focus();
+      });
+      this.searchCodeFiles('');
+    },
+    closeCodeFilePicker() {
+      if (this.codeFileTimer) {
+        clearTimeout(this.codeFileTimer);
+        this.codeFileTimer = null;
+      }
+      this.codeFileSeq += 1;
+      this.codeFileOpen = false;
+    },
+    codeFileQueryChanged() {
+      if (this.codeFileTimer) clearTimeout(this.codeFileTimer);
+      this.codeFileTimer = setTimeout(() => {
+        this.codeFileTimer = null;
+        this.searchCodeFiles(this.codeFileQuery);
+      }, 200);
+    },
+    async searchCodeFiles(q) {
+      if (!this.codeFileOpen || !this.projectId) return;
+      const seq = ++this.codeFileSeq;
+      this.codeFileLoading = true;
+      this.codeFileError = '';
+      try {
+        const params = new URLSearchParams({ ext: this.codeExt, q: String(q || ''), limit: '60' });
+        const data = await this.api('/api/projects/' + this.projectId + '/code-files?' + params.toString());
+        if (seq !== this.codeFileSeq || !this.codeFileOpen) return;
+        this.codeFileItems = data.files || [];
+        this.codeFileTotal = data.total || 0;
+        if (data.available === false) this.codeFileError = data.reason || '读取文件列表失败';
+      } catch (e) {
+        if (seq === this.codeFileSeq) this.codeFileError = e.message || '读取文件列表失败';
+      } finally {
+        if (seq === this.codeFileSeq) this.codeFileLoading = false;
+      }
+    },
+    pickCodeFile(path) {
+      this.codeFile = path;
+      this.closeCodeFilePicker();
+      this.loadCodeStats();
+    },
+    clearCodeFile() {
+      if (!this.codeFile) return;
+      this.codeFile = '';
+      this.closeCodeFilePicker();
       this.loadCodeStats();
     },
     async openCodeAliasModal() {
@@ -5429,6 +5538,7 @@ const app = createApp({
     },
     onGlobalKey(e) {
       if (e.key !== 'Escape') return;
+      if (this.codeFileOpen) { this.closeCodeFilePicker(); return; }
       if (this.pageMapOpen) { this.closePageMap(); return; }
       if (this.announcementOpen) { this.dismissAnnouncement(); return; }
       if (this.preview && this.preview.type === 'model' && this.pmFace) { this.pmClearFace(); return; }
@@ -5446,6 +5556,7 @@ const app = createApp({
   watch: {
     view() {
       if (this.pageMapOpen) this.closePageMap();
+      if (this.codeFileOpen) this.closeCodeFilePicker();
     },
     adminTab() {
       // 切分栏时回到顶部，避免继承上一栏的滚动位置看起来像停在半截
