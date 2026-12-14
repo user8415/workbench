@@ -68,6 +68,10 @@ const app = createApp({
       sorts: [{ field: 'last_tested_at', dir: 'desc' }],
       page: 1,
       pageSize: 8,
+      pageMapOpen: false,
+      pageMapPos: { left: 0, top: 0 },
+      pageMapCaret: 143,
+      pageJump: '',
       total: 0,
       counts: { all: 0, rework: 0, testing: 0, feedback: 0, done: 0 },
       searchTimer: null,
@@ -418,6 +422,35 @@ const app = createApp({
     },
     pageCount() {
       return Math.max(1, Math.ceil(this.total / this.pageSize));
+    },
+    pageProgress() {
+      return this.total ? Math.min(100, Math.max(2, (this.page / this.pageCount) * 100)) : 0;
+    },
+    // 页码：前 5 页 + 当前页 ±1 + 后 3 页；区间有缺口时插入省略号
+    pageItems() {
+      const total = this.pageCount;
+      const cur = Math.min(Math.max(1, this.page), total);
+      if (total <= 9) {
+        return Array.from({ length: total }, (_, i) => ({ type: 'page', n: i + 1, key: 'p' + (i + 1) }));
+      }
+      const nums = new Set();
+      for (let i = 1; i <= 5; i++) nums.add(i);
+      for (let i = total - 2; i <= total; i++) nums.add(i);
+      for (let i = cur - 1; i <= cur + 1; i++) {
+        if (i >= 1 && i <= total) nums.add(i);
+      }
+      const sorted = [...nums].sort((a, b) => a - b);
+      const out = [];
+      let prev = 0;
+      for (const n of sorted) {
+        if (n - prev > 1) out.push({ type: 'gap', key: 'g' + (prev + 1) + '-' + (n - 1), from: prev + 1, to: n - 1 });
+        out.push({ type: 'page', n, key: 'p' + n });
+        prev = n;
+      }
+      return out;
+    },
+    pageVisibleSet() {
+      return new Set(this.pageItems.filter((x) => x.type === 'page').map((x) => x.n));
     },
     canWriteProject() {
       return !!this.profile?.is_admin || ['write', 'admin'].includes(this.currentProject?.role);
@@ -1122,6 +1155,7 @@ const app = createApp({
       const selected = this.projects.find((p) => p.id === id);
       if (!selected) return;
       if (selected.enabled === 0) { this.toastMsg('项目已停用', true); return; }
+      this.closePageMap();
       this.expandOwner(this.ownerOfProject(selected));
       const stayWorklog = this.view === 'worklog';
       const staySummary = this.view === 'summary';
@@ -3340,7 +3374,48 @@ const app = createApp({
       this.page = p;
       this.loadTickets();
     },
+    goToPage(n) {
+      const num = Math.round(Number(n));
+      if (!Number.isFinite(num) || num < 1) return;
+      const p = Math.min(this.pageCount, num);
+      this.closePageMap();
+      if (p === this.page) return;
+      this.page = p;
+      this.loadTickets();
+    },
+    openPageMap(event) {
+      const rect = event && event.currentTarget ? event.currentTarget.getBoundingClientRect() : null;
+      const width = 286;
+      const rows = Math.ceil(this.pageCount / 6);
+      const height = Math.min(360, 76 + rows * 31 + 40);
+      let left = rect ? rect.left + rect.width / 2 - width / 2 : 24;
+      left = Math.max(12, Math.min(left, window.innerWidth - width - 12));
+      let top = rect ? rect.top - height - 10 : 120;
+      if (top < 12) top = Math.max(12, Math.min(window.innerHeight - height - 12, (rect ? rect.bottom : 48) + 8));
+      const caret = rect ? rect.left + rect.width / 2 - left : width / 2;
+      this.pageJump = String(this.page);
+      this.pageMapPos = { left: Math.round(left), top: Math.round(top) };
+      this.pageMapCaret = Math.round(Math.min(width - 26, Math.max(26, caret)));
+      this.pageMapOpen = true;
+      this.$nextTick(() => {
+        const el = document.querySelector('.pgx-map .pgx-map-foot input');
+        if (el) el.focus();
+      });
+    },
+    closePageMap() {
+      this.pageMapOpen = false;
+      this.pageJump = '';
+    },
+    pageMapJump() {
+      const num = Math.round(Number(this.pageJump));
+      if (!Number.isFinite(num) || num < 1) {
+        this.pageJump = String(this.page);
+        return;
+      }
+      this.goToPage(num);
+    },
     onPageSize() {
+      this.closePageMap();
       this.page = 1;
       this.loadTickets();
     },
@@ -5108,6 +5183,7 @@ const app = createApp({
     },
     onGlobalKey(e) {
       if (e.key !== 'Escape') return;
+      if (this.pageMapOpen) { this.closePageMap(); return; }
       if (this.announcementOpen) { this.dismissAnnouncement(); return; }
       if (this.preview) { this.closePreview(); return; }
       if (this.onWorklogEscape && this.onWorklogEscape()) return;
@@ -5121,6 +5197,9 @@ const app = createApp({
     },
   },
   watch: {
+    view() {
+      if (this.pageMapOpen) this.closePageMap();
+    },
     adminTab() {
       // 切分栏时回到顶部，避免继承上一栏的滚动位置看起来像停在半截
       this.adminSessionsExpanded = false;

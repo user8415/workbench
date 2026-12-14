@@ -23,7 +23,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/styles.css?v=20261204y2">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261211y75">
+<link rel="stylesheet" href="/custom.css?v=20261214y76">
 <link rel="stylesheet" href="/messages.css?v=20261204m2">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
@@ -309,15 +309,43 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                 </tbody>
               </table>
             </div>
-            <div class="pager">
-              <span>共 {{ total }} 条 · 第 {{ page }} / {{ pageCount }} 页</span>
-              <div class="pages">
-                <button class="pno" :disabled="page<=1" @click="changePage(-1)">‹</button>
-                <span class="pno on">{{ page }}</span>
-                <button class="pno" :disabled="page>=pageCount" @click="changePage(1)">›</button>
+            <div class="pager pager-x">
+              <div class="pgx-rail"><i :style="{width: pageProgress + '%'}"></i></div>
+              <div class="pgx-meta">共 <b>{{ total }}</b> 条<span class="pgx-slash">·</span>第 <b>{{ page }}</b> 页<span class="pgx-slash">/</span>共 <span class="pgx-total">{{ pageCount }}</span> 页</div>
+              <div class="pgx-controls">
+                <button type="button" class="pgx-nav" :disabled="page<=1" aria-label="上一页" @click="changePage(-1)">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M15 5l-7 7 7 7"/></svg>
+                </button>
+                <div class="pgx-nums">
+                  <template v-for="it in pageItems" :key="it.key">
+                    <button v-if="it.type==='page'" type="button" class="pgx-pg" :class="{on: it.n===page}" :aria-current="it.n===page ? 'page' : null" @click="goToPage(it.n)">{{ it.n }}</button>
+                    <button v-else type="button" class="pgx-gap" :title="'展开第 ' + it.from + '–' + it.to + ' 页'" aria-label="展开中间页码" @click.stop="openPageMap($event)">
+                      <i></i><i></i><i></i>
+                    </button>
+                  </template>
+                </div>
+                <button type="button" class="pgx-nav" :disabled="page>=pageCount" aria-label="下一页" @click="changePage(1)">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 5l7 7-7 7"/></svg>
+                </button>
+                <span class="pgx-sep"></span>
                 <ui-select v-model="pageSize" class="page-size-ui" size="xs" :options="pageSizeOptions" @change="onPageSize" ></ui-select>
               </div>
             </div>
+            <teleport to="body">
+              <div v-if="pageMapOpen" class="pgx-map-mask" @click="closePageMap"></div>
+              <div v-if="pageMapOpen" class="pgx-map" :style="{left: pageMapPos.left + 'px', top: pageMapPos.top + 'px', '--pgx-caret': pageMapCaret + 'px'}" role="dialog" aria-modal="true" aria-label="全部页码" @click.stop>
+                <div class="pgx-map-head"><b>全部页码</b><span>{{ pageCount }} 页 · 当前第 {{ page }} 页</span></div>
+                <div class="pgx-map-grid">
+                  <button v-for="n in pageCount" :key="n" type="button" :class="{on: n===page, mid: !pageVisibleSet.has(n)}" :aria-current="n===page ? 'page' : null" @click="goToPage(n)">{{ n }}</button>
+                </div>
+                <div class="pgx-map-foot">
+                  <span>跳至</span>
+                  <input v-model="pageJump" inputmode="numeric" maxlength="6" aria-label="输入页码" @keydown.enter.prevent="pageMapJump">
+                  <span>页</span>
+                  <button type="button" @click="pageMapJump">跳转</button>
+                </div>
+              </div>
+            </teleport>
           </div>
         </section>
 
@@ -2134,7 +2162,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/worklog.js?v=20261214w11"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261212z88"></script>
+<script src="/app.js?v=20261214z89"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-lens.js?v=20261212ll18"></script>
 <script src="/liquid-components.js?v=20261212p3"></script>
