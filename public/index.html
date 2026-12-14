@@ -131,7 +131,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
               </div>
             </div>
             <div class="tc-project-sub" v-if="view==='tickets'">Gogs 仓库 <span class="mono">{{ currentProject?.gogs_repo || '-' }}</span> · 一次展示一种工单模板</div>
-            <div class="tc-project-sub" v-else-if="view==='summary'">Gogs 仓库 <span class="mono">{{ currentProject?.gogs_repo || '-' }}</span> · 项目汇总 · 处理周期 / 返修率 / 趋势</div>
+            <div class="tc-project-sub" v-else-if="view==='summary'">Gogs 仓库 <span class="mono">{{ currentProject?.gogs_repo || '-' }}</span> · 项目汇总 · 处理周期 / 返修率 / 趋势 / 代码贡献</div>
             <div class="tc-project-sub" v-else>Gogs 仓库 <span class="mono">{{ currentProject?.gogs_repo || '-' }}</span> · 项目日志 · 每人每天记录做了什么</div>
           </div>
         </div>
@@ -502,7 +502,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                 <div v-else class="cstats-weeks">
                   <div v-for="b in codeStats.trend" :key="b.key" class="cstats-wcol">
                     <span class="wcommit">{{ b.commits }}</span>
-                    <div class="cstats-wv"><i class="a" :style="{height: codeBarH(b.add, codeMaxTrendAdd)}"></i><i class="d" :style="{height: codeBarH(b.del, codeMaxTrendDel)}"></i></div>
+                    <div class="cstats-wv"><i class="a" :style="{height: codeBarH(b.add, codeMaxTrend)}"></i><i class="d" :style="{height: codeBarH(b.del, codeMaxTrend)}"></i></div>
                     <span class="wlab">{{ b.label }}</span>
                   </div>
                 </div>
@@ -2348,7 +2348,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/worklog.js?v=20261214w11"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261214z98"></script>
+<script src="/app.js?v=20261214z99"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-lens.js?v=20261212ll18"></script>
 <script src="/liquid-components.js?v=20261212p3"></script>

@@ -463,8 +463,8 @@ const app = createApp({
     codeMaxDel() {
       return Math.max(1, ...this.codeAuthors.map((a) => a.pyDel || 0));
     },
-    codeMaxTrendAdd() {
-      return Math.max(1, ...((this.codeStats && this.codeStats.trend) || []).map((b) => b.add || 0));
+    codeMaxTrend() {
+      return Math.max(1, ...((this.codeStats && this.codeStats.trend) || []).map((b) => Math.max(b.add || 0, b.del || 0)));
     },
     codeMaxTrendDel() {
       return Math.max(1, ...((this.codeStats && this.codeStats.trend) || []).map((b) => b.del || 0));
