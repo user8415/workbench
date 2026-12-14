@@ -31,11 +31,12 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/liquid-lens.css?v=20261212ll18">
 <link rel="stylesheet" href="/banners.css?v=20261204b3">
 <link rel="stylesheet" href="/worklog.css?v=20261214w16">
-<link rel="stylesheet" href="/model-preview.css?v=20261210m2">
+<link rel="stylesheet" href="/model-preview.css?v=20261214m3">
 <link rel="stylesheet" href="/liquid-clear.css?v=20261212lg8">
 <link rel="stylesheet" href="/liquid-controls.css?v=20261212c3">
 <link rel="stylesheet" href="/liquid-components.css?v=20261214p9">
 <link rel="stylesheet" href="/liquid-dark.css?v=20261214d5">
+<link rel="stylesheet" href="/code-stats.css?v=20261214c6">
 </head>
 <body>
 <div class="bg"><div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div><div class="orb o4"></div><div class="caustic"></div><div class="grain"></div></div>
@@ -377,6 +378,141 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
             <div class="stage-alert" :class="{on: summary.aging.reworkOver || summary.aging.verifyOver}" v-if="summary.aging.reworkOver || summary.aging.verifyOver">
               <b>{{ summary.aging.reworkOver + summary.aging.verifyOver }}</b><span>单超龄<br>待处理 {{ summary.aging.reworkOver }} · 待验收 {{ summary.aging.verifyOver }}</span>
             </div>
+          </div>
+
+          <div class="panel glass cstats-panel">
+            <div class="cstats-head">
+              <div class="cstats-title"><b>代码贡献</b><span>{{ codeStats && codeStats.repo ? codeStats.repo : 'Gogs 仓库' }} · Python 非测试口径</span></div>
+              <div class="cstats-seg">
+                <button v-for="o in codeDayOptions" :key="o.value" type="button" :class="{on: codeStatsDays===o.value}" @click="setCodeDays(o.value)">{{ o.label }}</button>
+              </div>
+              <div class="cstats-sync">
+                <span v-if="codeStatsLoading">更新中…</span>
+                <span v-else-if="codeStats && codeStats.generated_at">已同步 {{ codeTime(codeStats.generated_at) }}</span>
+                <span v-else>未统计</span>
+                <button type="button" class="cstats-refresh" title="刷新" @click="loadCodeStats(true)">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/></svg>
+                </button>
+              </div>
+            </div>
+            <div v-if="codeStatsLoading && !codeStats" class="cstats-empty">正在统计代码贡献…</div>
+            <div v-else-if="codeStatsError || !codeStats || codeStats.available===false" class="cstats-empty err">{{ codeStatsError || (codeStats && codeStats.reason) || '代码贡献统计不可用' }}</div>
+            <template v-else>
+              <div class="cstats-kpis">
+                <div class="cstats-kpi">
+                  <div class="k">有效提交 <em>非合并 commit</em></div>
+                  <div class="v">{{ fmtNum(codeStats.totals.commits) }}<small>次</small></div>
+                  <div class="d">{{ codeStats.totals.authors }} 位成员 · {{ codeStats.totals.identities }} 个作者身份 · {{ codeStats.totals.activeDays }} 个活跃日</div>
+                </div>
+                <div class="cstats-kpi">
+                  <div class="k">Python 非测试 <em>.py</em></div>
+                  <div class="v" :class="{neg: codeStats.totals.pyNet < 0}">{{ fmtSigned(codeStats.totals.pyNet) }}<small>净增</small></div>
+                  <div class="d">
+                    <span class="add">+{{ fmtNum(codeStats.totals.pyAdd) }}</span>
+                    <span class="slash">/</span>
+                    <span class="del">−{{ fmtNum(codeStats.totals.pyDel) }}</span>
+                    <span class="cstats-tag" :class="codeStats.totals.pyNet < 0 ? 'refactor' : 'grow'">{{ codeStats.totals.pyNet < 0 ? '重构为主' : '净增' }}</span>
+                  </div>
+                </div>
+                <div class="cstats-kpi">
+                  <div class="k">参与贡献 <em>项目成员 {{ codeStats.totals.members }} 人</em></div>
+                  <div class="v">{{ codeMatchedCount }}<small>/ {{ codeStats.totals.members }}</small></div>
+                  <div class="d">Top3 占新增 {{ codeStats.concentration.top3 }}%</div>
+                </div>
+                <div class="cstats-kpi">
+                  <div class="k">测试代码 <em>未计入</em></div>
+                  <div class="v addv">+{{ fmtNum(codeStats.totals.testAdd) }}<small>行</small></div>
+                  <div class="d">占主代码新增 {{ codeStats.totals.testPct }}% · {{ fmtNum(codeStats.totals.testDel) }} 行删除</div>
+                </div>
+              </div>
+
+              <div class="cstats-body">
+                <div class="cstats-tablewrap">
+                  <div class="cstats-thead">
+                    <span>#</span><span>成员</span><span>提交</span><span>代码量 + / −</span><span>净增</span><span>新增占比</span><span>活跃 / 最近</span><span>结构</span><span>主攻模块</span>
+                  </div>
+                  <div v-for="(a, i) in codeAuthors" :key="a.username" class="cstats-row">
+                    <span class="cstats-rank">{{ i + 1 }}</span>
+                    <div class="cstats-who">
+                      <span class="cstats-av">{{ codeInitial(a) }}</span>
+                      <div><b>{{ a.display_name || a.username }}</b><small>@{{ a.username }}</small></div>
+                    </div>
+                    <div class="cstats-num"><b>{{ fmtNum(a.commits) }}</b><span class="mini"><i :style="{width: codeBarH(a.commits, codeMaxCommits)}"></i></span></div>
+                    <div class="cstats-code">
+                      <div class="vals"><span class="add">+{{ fmtNum(a.pyAdd) }}</span><span class="del">−{{ fmtNum(a.pyDel) }}</span></div>
+                      <span class="cbar"><i class="a" :style="{width: codeChurnPct(a, 'add') + '%'}"></i><i class="d" :style="{width: codeChurnPct(a, 'del') + '%'}"></i></span>
+                    </div>
+                    <b class="cstats-net" :class="{up: a.pyNet>=0, down: a.pyNet<0}">{{ fmtSigned(a.pyNet) }}</b>
+                    <div class="cstats-share"><b>{{ a.share }}%</b><span class="sbar"><i :style="{width: Math.min(100, a.share) + '%'}"></i></span></div>
+                    <div class="cstats-active"><b>{{ a.activeDays }} 天</b><small>{{ codeTime(a.lastCommit) }}</small></div>
+                    <span class="cstats-tag" :class="a.structure==='refactor' ? 'refactor' : (a.structure==='grow' ? 'grow' : 'neutral')">{{ codeStructureLabel(a) }}</span>
+                    <div class="cstats-mods"><i v-for="m in a.modules" :key="m">{{ m }}</i><span v-if="!a.modules || !a.modules.length" class="cstats-nomod">—</span></div>
+                  </div>
+                  <div v-if="codeUnmatched.length" class="cstats-row cstats-unmatched" :class="{clickable: canManageCodeAliases}" @click="canManageCodeAliases && openCodeAliasModal()">
+                    <span class="cstats-rank">–</span>
+                    <div class="cstats-who"><span class="cstats-av">?</span><div><b>未归属作者 {{ codeUnmatched.length }} 位</b><small>{{ canManageCodeAliases ? '点击归属' : '尚未映射到成员' }}</small></div></div>
+                    <div class="cstats-num"><b>{{ fmtNum(codeUnmatchedCommits) }}</b></div>
+                    <div class="cstats-code"><div class="vals"><span class="add">+{{ fmtNum(codeUnmatchedAdd) }}</span><span class="del">−{{ fmtNum(codeUnmatchedDel) }}</span></div></div>
+                    <b class="cstats-net" :class="{up: codeUnmatchedAdd-codeUnmatchedDel>=0, down: codeUnmatchedAdd-codeUnmatchedDel<0}">{{ fmtSigned(codeUnmatchedAdd-codeUnmatchedDel) }}</b>
+                    <span class="cstats-share">—</span>
+                    <span class="cstats-active">—</span>
+                    <span class="cstats-tag neutral">未归属</span>
+                    <div class="cstats-mods"><i v-for="u in codeUnmatched.slice(0, 3)" :key="u.author">{{ u.author }}</i><span v-if="codeUnmatched.length>3" class="cstats-nomod">+{{ codeUnmatched.length - 3 }}</span></div>
+                  </div>
+                  <div v-if="!codeAuthors.length && !codeUnmatched.length" class="cstats-empty small">该范围暂无提交</div>
+                </div>
+
+                <aside class="cstats-rail">
+                  <div class="cstats-card">
+                    <h4>Python 新增占比<span>按作者</span></h4>
+                    <div class="cstats-donutwrap">
+                      <div class="cstats-donut" :style="codeDonutStyle"><div class="ctr"><b>{{ codeStats.totals.pyAdd >= 1000 ? (codeStats.totals.pyAdd / 1000).toFixed(1) + 'k' : fmtNum(codeStats.totals.pyAdd) }}</b><small>新增行</small></div></div>
+                      <div class="cstats-legend">
+                        <span v-for="(a, i) in codeLegendAuthors" :key="a.username"><i :style="{background: ['#007aff','#10b981','#f59e0b','#8b5cf6','#94a3b8'][i]}"></i>{{ a.display_name || a.username }} <b>{{ a.share }}%</b></span>
+                        <span v-if="codeLegendRest>0"><i :style="{background: codeRestColor}"></i>其他 / 未归属 <b>{{ codeLegendRest }}%</b></span>
+                      </div>
+                    </div>
+                    <div class="cstats-conc">
+                      <div><div class="k">Top 1 集中度</div><div class="v">{{ codeStats.concentration.top1 }}%</div><div class="bar"><i :style="{width: codeStats.concentration.top1 + '%'}"></i></div></div>
+                      <div><div class="k">Top 3 集中度</div><div class="v">{{ codeStats.concentration.top3 }}%</div><div class="bar"><i :style="{width: codeStats.concentration.top3 + '%'}"></i></div></div>
+                    </div>
+                  </div>
+                  <div class="cstats-card">
+                    <h4>作者归属<span>Git → 成员</span></h4>
+                    <div class="cstats-own"><i></i><span>{{ codeMatchedCount }} / {{ codeAuthorCount }} 位作者已归属</span><button v-if="canManageCodeAliases" type="button" @click="openCodeAliasModal">管理归属 →</button></div>
+                  </div>
+                </aside>
+              </div>
+
+              <div class="cstats-recentbar">
+                <div class="cstats-recenthead"><b>最近提交</b><span>点击查看</span></div>
+                <div class="cstats-recentlist">
+                  <a v-for="c in codeStats.recent.slice(0, 4)" :key="c.sha" class="cstats-commit" :href="c.url" target="_blank" rel="noopener">
+                    <span class="sha">{{ c.sha }}</span>
+                    <span class="msg" :title="c.subject">{{ c.subject }}</span>
+                    <span class="who">{{ c.display_name }} · {{ codeTime(c.date) }}</span>
+                  </a>
+                  <span v-if="!codeStats.recent.length" class="cstats-nomod">该范围暂无提交</span>
+                </div>
+              </div>
+
+              <div class="cstats-trend">
+                <div class="cstats-trendhead"><b>{{ codeRangeLabel }} Python 代码量</b><span class="lg"><i></i>新增</span><span class="lg d"><i></i>删除</span><span class="note">{{ codeRangeNote }} · 数字为有效提交</span></div>
+                <div v-if="!codeStats.totals.commits" class="cstats-empty small">该范围暂无提交</div>
+                <div v-else class="cstats-weeks">
+                  <div v-for="b in codeStats.trend" :key="b.key" class="cstats-wcol">
+                    <span class="wcommit">{{ b.commits }}</span>
+                    <div class="cstats-wv"><i class="a" :style="{height: codeBarH(b.add, codeMaxTrendAdd)}"></i><i class="d" :style="{height: codeBarH(b.del, codeMaxTrendDel)}"></i></div>
+                    <span class="wlab">{{ b.label }}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="cstats-foot">
+                <b>口径</b><span>git log --no-merges · 仅 .py · 排除 test / tests / test_*.py / *_test.py / conftest.py</span>
+                <span class="right">未归属 {{ codeUnmatched.length }} 位 · 数据来自 Gogs 裸仓库</span>
+              </div>
+            </template>
           </div>
 
           <div class="summary-grid" v-if="summary">
@@ -1958,6 +2094,22 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
       <div class="mfoot"><button class="btn ghost" @click="closeStorage">关闭</button></div>
     </div>
   </div>
+  <div v-if="codeAliasOpen" class="overlay on" @click.self="closeCodeAlias">
+    <div class="modal codealias-modal" style="width:680px">
+      <div class="mhead"><div class="mtitle">代码作者归属</div><div class="msub">Git author 与工作台账号不是一一对应；一次映射后长期生效，未归属作者不计入成员排行</div></div>
+      <div class="mbody codealias-body">
+        <div class="codealias-list">
+          <div v-for="r in codeAliasRows" :key="r.author" class="codealias-row">
+            <div class="codealias-author"><b>{{ r.author }}</b><small>{{ r.emails || '无邮箱' }}</small></div>
+            <div class="codealias-meta">{{ fmtNum(r.commits) }} 次 · <span class="add">+{{ fmtNum(r.pyAdd) }}</span> / <span class="del">−{{ fmtNum(r.pyDel) }}</span></div>
+            <ui-select v-model="r.username" class="codealias-select" size="xs" :options="codeAliasOptions"></ui-select>
+          </div>
+          <div v-if="!codeAliasRows.length" class="cstats-empty small">没有作者记录</div>
+        </div>
+      </div>
+      <div class="mfoot"><button class="btn ghost" :disabled="codeAliasSaving" @click="closeCodeAlias">取消</button><button class="btn primary" :disabled="codeAliasSaving" @click="saveCodeAliases">{{ codeAliasSaving ? '保存中…' : '保存归属' }}</button></div>
+    </div>
+  </div>
   <div v-if="ticketDrawer" class="drawer-mask" @click.self="closeTicketDrawer">
     <aside class="ticket-drawer glass" @click.stop>
       <div class="drawer-head">
@@ -2059,6 +2211,9 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
           <div class="pm-stage" ref="pmStage"></div>
           <div v-if="preview.loading" class="preview-loading"><span class="preview-spinner"></span><b>{{ pmNote || '正在解析模型…' }}</b><small>{{ pmProgress ? '渲染 ' + pmProgress + '%' : '解析中 · 已用时 ' + (pmElapsed || 0) + ' 秒' }}</small></div>
           <div class="pm-toolbar">
+            <button type="button" class="pm-btn" :class="{on: pmPickMode==='body'}" @click="pmSetPickMode('body')">选体</button>
+            <button type="button" class="pm-btn" :class="{on: pmPickMode==='face'}" @click="pmSetPickMode('face')">选面</button>
+            <span class="pm-sep"></span>
             <button type="button" class="pm-btn" :class="{on: pmViewName==='iso'}" @click="pmSetView('iso')">等轴测</button>
             <button type="button" class="pm-btn" :class="{on: pmViewName==='front'}" @click="pmSetView('front')">前</button>
             <button type="button" class="pm-btn" :class="{on: pmViewName==='back'}" @click="pmSetView('back')">后</button>
@@ -2106,7 +2261,38 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
             <button type="button" class="pm-selbtn" @click="pmSelHide">隐藏</button>
             <button type="button" class="pm-selbtn ghost" @click="pmClearSel">取消选择</button>
           </div>
-          <div class="pm-hint">左键拖动旋转 · 单击选中体 · 滚轮缩放 · 右键拖动平移</div>
+          <div v-if="pmFace" class="pm-face">
+            <div class="pm-facehead">
+              <span class="pm-facetype">{{ pmFace.typeLabel }}</span>
+              <span v-if="pmFace.completionLabel && pmFace.completionLabel!=='—'" class="pm-facepart" :class="{partial: pmFace.partial}">{{ pmFace.completionLabel }}</span>
+              <span class="pm-faceid">面 #{{ pmFace.faceId }}</span>
+              <button type="button" class="pm-faceclose" title="取消选面" @click="pmClearFace">×</button>
+            </div>
+            <div class="pm-facebody">
+              <div class="pm-facename" :title="pmFace.bodyLabel">{{ pmFace.bodyLabel || '未命名实体' }}</div>
+              <div class="pm-facegrid">
+                <div v-if="pmFace.radius != null"><span>{{ pmFace.type==='cone' ? '截面半径' : '半径' }}</span><b>{{ pmFmt(pmFace.radius, 3) }}</b></div>
+                <div v-if="pmFace.diameter != null"><span>{{ pmFace.type==='cone' ? '截面直径' : '直径' }}</span><b>{{ pmFmt(pmFace.diameter, 3) }}</b></div>
+                <div v-if="pmFace.halfAngleDeg != null"><span>半锥角</span><b>{{ pmFmt(pmFace.halfAngleDeg, 1) }}°</b></div>
+                <div v-if="pmFace.height != null"><span>{{ pmFace.type==='cone' ? '轴向高度' : '轴向长度' }}</span><b>{{ pmFmt(pmFace.height, 3) }}</b></div>
+                <div v-if="pmFace.coveragePct != null"><span>{{ pmFace.type==='sphere' ? '球面覆盖' : '圆周覆盖' }}</span><b>{{ pmFace.coveragePct }}%<template v-if="pmFace.type!=='sphere'"> · {{ pmFace.coverageDeg }}°</template></b></div>
+                <div><span>面积</span><b>{{ pmFmt(pmFace.area, 2) }}</b></div>
+                <div><span>三角面</span><b>{{ pmFace.triangleCount }}</b></div>
+              </div>
+              <div class="pm-facevec"><span>法向</span><code>{{ pmVec(pmFace.normal) }}</code></div>
+              <div v-if="pmFace.axis" class="pm-facevec"><span>轴线</span><code>{{ pmVec(pmFace.axis) }}</code></div>
+              <div v-if="pmFace.axisPoint" class="pm-facevec"><span>轴心</span><code>{{ pmVec(pmFace.axisPoint) }}</code></div>
+              <div v-if="pmFace.apex" class="pm-facevec"><span>锥顶</span><code>{{ pmVec(pmFace.apex) }}</code></div>
+              <div v-if="pmFace.center" class="pm-facevec"><span>球心</span><code>{{ pmVec(pmFace.center) }}</code></div>
+              <div v-if="pmFace.planePoint" class="pm-facevec"><span>平面点</span><code>{{ pmVec(pmFace.planePoint) }}</code></div>
+              <div class="pm-facevec"><span>点击点</span><code>{{ pmVec(pmFace.clickPoint) }}</code></div>
+              <div class="pm-facefoot">
+                <span v-if="pmFace.normalVariationDeg != null">法向变化 {{ pmFmt(pmFace.normalVariationDeg, 1) }}°</span>
+                <span>基于三角网格拟合 · 模型单位</span>
+              </div>
+            </div>
+          </div>
+          <div class="pm-hint">{{ pmPickMode==='face' ? '左键拖动旋转 · 单击选中面 · 滚轮缩放 · 右键拖动平移' : '左键拖动旋转 · 单击选中体 · 滚轮缩放 · 右键拖动平移' }}</div>
         </div>
         <div v-else-if="preview.loading" class="preview-loading"><span class="preview-spinner"></span><b>正在转换预览…</b><small>Word / Excel / PPT 首次打开需要几秒钟</small></div>
         <iframe v-else-if="preview.type==='pdf' || isOfficePreview(preview.type)" :src="preview.url" :title="isOfficePreview(preview.type) ? 'Office 预览' : 'PDF 预览'"></iframe>
@@ -2162,7 +2348,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/worklog.js?v=20261214w11"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261214z92"></script>
+<script src="/app.js?v=20261214z97"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-lens.js?v=20261212ll18"></script>
 <script src="/liquid-components.js?v=20261212p3"></script>

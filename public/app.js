@@ -249,6 +249,8 @@ const app = createApp({
       pmTimer: null,
       pmRecent: [],
       pmSelectedId: null,
+      pmPickMode: 'body',
+      pmFace: null,
       pmProgress: 0,
       pmNote: '',
       pmViewName: 'iso',
@@ -304,6 +306,23 @@ const app = createApp({
       adminTab: 'projects',
       summary: null,
       summaryLoading: false,
+      codeStats: null,
+      codeStatsLoading: false,
+      codeStatsError: '',
+      codeStatsDays: 30,
+      codeStatsSeq: 0,
+      codeAliasOpen: false,
+      codeAliasRows: [],
+      codeAliasSaving: false,
+      codeDayOptions: [
+        { value: 1, label: '1 天', note: '按小时' },
+        { value: 7, label: '7 天', note: '按天' },
+        { value: 30, label: '1 月', note: '每 3 天' },
+        { value: 90, label: '3 月', note: '每周' },
+        { value: 180, label: '半年', note: '每 2 周' },
+        { value: 365, label: '1 年', note: '每月' },
+        { value: 730, label: '2 年', note: '每月' },
+      ],
       slaRework: 3,
       slaVerify: 2,
       ticketComments: [],
@@ -423,6 +442,83 @@ const app = createApp({
     pageCount() {
       return Math.max(1, Math.ceil(this.total / this.pageSize));
     },
+    codeAuthors() {
+      return (this.codeStats && this.codeStats.authors) || [];
+    },
+    codeUnmatched() {
+      return (this.codeStats && this.codeStats.unmatched) || [];
+    },
+    codeMatchedCount() {
+      return this.codeAuthors.length;
+    },
+    codeAuthorCount() {
+      return this.codeAuthors.length + this.codeUnmatched.length;
+    },
+    codeMaxCommits() {
+      return Math.max(1, ...this.codeAuthors.map((a) => a.commits || 0));
+    },
+    codeMaxAdd() {
+      return Math.max(1, ...this.codeAuthors.map((a) => a.pyAdd || 0));
+    },
+    codeMaxDel() {
+      return Math.max(1, ...this.codeAuthors.map((a) => a.pyDel || 0));
+    },
+    codeMaxTrendAdd() {
+      return Math.max(1, ...((this.codeStats && this.codeStats.trend) || []).map((b) => b.add || 0));
+    },
+    codeMaxTrendDel() {
+      return Math.max(1, ...((this.codeStats && this.codeStats.trend) || []).map((b) => b.del || 0));
+    },
+    codeRangeLabel() {
+      const opt = this.codeDayOptions.find((x) => x.value === this.codeStatsDays);
+      return opt ? opt.label : '1 月';
+    },
+    codeRangeNote() {
+      const opt = this.codeDayOptions.find((x) => x.value === this.codeStatsDays);
+      return opt ? opt.note : '每 3 天';
+    },
+    codeLegendAuthors() {
+      return this.codeAuthors.slice(0, 5);
+    },
+    codeLegendRest() {
+      const total = (this.codeStats && this.codeStats.totals && this.codeStats.totals.pyAdd) || 0;
+      if (!total) return 0;
+      const top = this.codeAuthors.slice(0, 5).reduce((s, a) => s + (a.pyAdd || 0), 0);
+      return Math.max(0, Number((((total - top) / total) * 100).toFixed(1)));
+    },
+    codeRestColor() {
+      return this.theme === 'light' ? '#cbd5e1' : 'rgba(255,255,255,.18)';
+    },
+    codeDonutStyle() {
+      const total = (this.codeStats && this.codeStats.totals && this.codeStats.totals.pyAdd) || 0;
+      if (!total) return { background: 'rgba(118,118,128,.14)' };
+      const colors = ['#007aff', '#10b981', '#f59e0b', '#8b5cf6', '#94a3b8'];
+      const parts = [];
+      let acc = 0;
+      this.codeLegendAuthors.forEach((a, i) => {
+        const end = acc + ((a.pyAdd || 0) / total) * 100;
+        parts.push(colors[i] + ' ' + acc.toFixed(2) + '% ' + end.toFixed(2) + '%');
+        acc = end;
+      });
+      if (acc < 99.99) parts.push(this.codeRestColor + ' ' + acc.toFixed(2) + '% 100%');
+      return { background: 'conic-gradient(' + parts.join(',') + ')' };
+    },
+    codeAliasOptions() {
+      const list = [{ value: '', label: '未归属' }];
+      for (const m of (this.worklogMembers || [])) {
+        list.push({ value: m.username, label: this.dn(m.username) + ' (' + m.username + ')' });
+      }
+      return list;
+    },
+    codeUnmatchedCommits() {
+      return this.codeUnmatched.reduce((s, a) => s + (a.commits || 0), 0);
+    },
+    codeUnmatchedAdd() {
+      return this.codeUnmatched.reduce((s, a) => s + (a.pyAdd || 0), 0);
+    },
+    codeUnmatchedDel() {
+      return this.codeUnmatched.reduce((s, a) => s + (a.pyDel || 0), 0);
+    },
     pageProgress() {
       return this.total ? Math.min(100, Math.max(2, (this.page / this.pageCount) * 100)) : 0;
     },
@@ -454,6 +550,9 @@ const app = createApp({
     },
     canWriteProject() {
       return !!this.profile?.is_admin || ['write', 'admin'].includes(this.currentProject?.role);
+    },
+    canManageCodeAliases() {
+      return !!this.profile?.is_admin || this.currentProject?.role === 'admin';
     },
     isSecurePage() {
       return typeof window !== 'undefined' && !!window.isSecureContext;
@@ -3431,12 +3530,109 @@ const app = createApp({
       await this.loadSummary();
     },
     async loadSummary() {
-      if (!this.projectId) { this.summary = null; return; }
+      if (!this.projectId) { this.summary = null; this.codeStats = null; return; }
       this.summaryLoading = true;
+      this.loadCodeStats();
       try {
         this.summary = await this.api('/api/projects/' + this.projectId + '/stats?days=30');
       } catch (e) { this.toastMsg(e.message, true); }
       finally { this.summaryLoading = false; }
+    },
+    async loadCodeStats(force = false) {
+      if (!this.projectId) { this.codeStats = null; return; }
+      const seq = ++this.codeStatsSeq;
+      this.codeStatsLoading = true;
+      this.codeStatsError = '';
+      try {
+        const qs = new URLSearchParams({ days: String(this.codeStatsDays) });
+        if (force) qs.set('refresh', '1');
+        const data = await this.api('/api/projects/' + this.projectId + '/code-stats?' + qs.toString());
+        if (seq !== this.codeStatsSeq) return;
+        this.codeStats = data || null;
+        if (!data || data.available === false) this.codeStatsError = (data && data.reason) || '代码贡献统计不可用';
+      } catch (e) {
+        if (seq === this.codeStatsSeq) this.codeStatsError = e.message || '代码贡献统计失败';
+      } finally {
+        if (seq === this.codeStatsSeq) this.codeStatsLoading = false;
+      }
+    },
+    setCodeDays(days) {
+      if (this.codeStatsDays === days) return;
+      this.codeStatsDays = days;
+      this.loadCodeStats();
+    },
+    async openCodeAliasModal() {
+      if (!this.codeStats) return;
+      this.codeAliasRows = ((this.codeStats.identities || [])).map((x) => ({
+        author: x.author,
+        emails: (x.emails || []).join(' / '),
+        username: x.username || '',
+        commits: x.commits || 0,
+        pyAdd: x.pyAdd || 0,
+        pyDel: x.pyDel || 0,
+      }));
+      this.codeAliasOpen = true;
+      if (this.worklogMemberProjectId !== this.projectId) await this.refreshWorklogMembers(true);
+    },
+    closeCodeAlias() {
+      if (this.codeAliasSaving) return;
+      this.codeAliasOpen = false;
+      this.codeAliasRows = [];
+    },
+    async saveCodeAliases() {
+      if (this.codeAliasSaving) return;
+      this.codeAliasSaving = true;
+      try {
+        await this.api('/api/projects/' + this.projectId + '/code-stats/aliases', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ aliases: this.codeAliasRows.map((r) => ({ author: r.author, username: r.username || '' })) }),
+        });
+        this.codeAliasOpen = false;
+        this.codeAliasRows = [];
+        await this.loadCodeStats(true);
+        this.toastMsg('作者归属已保存');
+      } catch (e) {
+        this.toastMsg(e.message || '保存作者归属失败', true);
+      } finally {
+        this.codeAliasSaving = false;
+      }
+    },
+    fmtNum(n) {
+      return Number(n || 0).toLocaleString('zh-CN');
+    },
+    fmtSigned(n) {
+      const v = Number(n || 0);
+      return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toLocaleString('zh-CN');
+    },
+    codeInitial(a) {
+      const s = String((a && (a.display_name || a.username)) || '?');
+      return s.slice(0, 1);
+    },
+    codeTime(iso) {
+      if (!iso) return '—';
+      const d = new Date(iso);
+      if (!Number.isFinite(d.getTime())) return '—';
+      const p = (n) => String(n).padStart(2, '0');
+      return p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+    },
+    codeBarH(v, max) {
+      const n = Number(v || 0);
+      if (!n) return '0%';
+      return Math.max(2, Math.round((n / Math.max(1, max)) * 100)) + '%';
+    },
+    codeChurnPct(a, kind) {
+      const add = Number(a && a.pyAdd) || 0;
+      const del = Number(a && a.pyDel) || 0;
+      const total = add + del;
+      if (!total) return 0;
+      return Math.round(((kind === 'del' ? del : add) / total) * 100);
+    },
+    codeStructureLabel(a) {
+      if (!a) return '';
+      if (a.structure === 'refactor') return '重构';
+      if (a.structure === 'grow') return '净增';
+      return '—';
     },
     trendY(v) {
       const max = Math.max(1, ...(this.summary ? this.summary.trend.map((m) => Math.max(m.created, m.done)) : [1]));
@@ -4846,6 +5042,7 @@ const app = createApp({
         'worklog.save': '填写/修改日志',
         'worklog.delete': '删除日志',
         'worklog.image.upload': '日志上传图片',
+        'code.alias': '维护代码作者归属',
         'announcement.publish': '发布公告',
         'display_name.self': '修改显示名',
         'display_name.update': '维护姓名映射',
@@ -4941,6 +5138,8 @@ const app = createApp({
         this.pmProgress = 0;
         this.pmNote = '';
         this.pmViewName = 'iso';
+        this.pmPickMode = 'body';
+        this.pmFace = null;
         this.preview = { name: e.name, type, url: '', size: e.size, error: '', loading: true, objectUrl: '', _seq: seq };
         this.$nextTick(() => this.mountModelPreview(seq, e));
         return;
@@ -4978,7 +5177,7 @@ const app = createApp({
       if (!this.stepviewerPromise) {
         this.stepviewerPromise = new Promise((resolve, reject) => {
           const s = document.createElement('script');
-          s.src = '/vendor/stepviewer/stepviewer.js?v=20261214s17';
+          s.src = '/vendor/stepviewer/stepviewer.js?v=20261214s20';
           s.onload = () => resolve();
           s.onerror = () => reject(new Error('3D 查看器脚本加载失败'));
           document.head.appendChild(s);
@@ -5052,12 +5251,25 @@ const app = createApp({
         this.pmNote = '';
         this.pmBodies = (out.bodies || []).map((b) => ({ ...b, hidden: false, ghost: false, opacity: 1 }));
         this.pmSelectedId = null;
+        viewer.setPickMode(this.pmPickMode || 'body');
         viewer.onPick((hit) => {
           if (!this.preview || this.preview._seq !== seq) return;
+          this.pmFace = null;
           const m = hit && typeof hit.meshIndex !== 'undefined' ? hit.meshIndex : null;
           if (m == null) { this.pmSelectedId = null; return; }
           const body = this.pmBodies.find((b) => (b.meshIndices || []).includes(m));
           this.pmSelectedId = body ? body.id : null;
+        });
+        viewer.onFacePick((detail) => {
+          if (!this.preview || this.preview._seq !== seq) return;
+          if (!detail) { this.pmFace = null; return; }
+          if (detail.error) {
+            this.pmFace = null;
+            this.toastMsg(detail.error, true);
+            return;
+          }
+          this.pmFace = detail;
+          this.pmSelectedId = null;
         });
         this.preview.loading = false;
         this.pmProgress = 100;
@@ -5095,8 +5307,36 @@ const app = createApp({
       const host = this.$refs && this.$refs.pmStage;
       if (host) host.innerHTML = '';
     },
+    pmSetPickMode(mode) {
+      const m = mode === 'face' ? 'face' : 'body';
+      this.pmPickMode = m;
+      this.pmFace = null;
+      if (this.pmViewer) this.pmViewer.setPickMode(m);
+      if (m === 'face') {
+        this.pmSelectedId = null;
+        if (this.pmViewer) this.pmViewer.clearSelect();
+      } else if (this.pmViewer) {
+        this.pmViewer.clearFaceSelection();
+      }
+    },
+    pmClearFace() {
+      this.pmFace = null;
+      if (this.pmViewer) this.pmViewer.clearFaceSelection();
+    },
+    pmFmt(n, d = 2) {
+      const v = Number(n);
+      if (!Number.isFinite(v)) return '—';
+      return v.toLocaleString('zh-CN', { maximumFractionDigits: d, minimumFractionDigits: 0 });
+    },
+    pmVec(v) {
+      return Array.isArray(v) && v.length >= 3
+        ? v.slice(0, 3).map((x) => this.pmFmt(x, 3)).join(', ')
+        : '—';
+    },
     pmSelectBody(body) {
       if (!body || body.type !== 'part') return;
+      this.pmFace = null;
+      if (this.pmViewer) this.pmViewer.clearFaceSelection();
       this.pmSelectedId = body.id;
       if (this.pmViewer && (body.meshIndices || []).length) this.pmViewer.selectMesh(body.meshIndices[0]);
     },
@@ -5181,6 +5421,8 @@ const app = createApp({
       this.pmBodies = [];
       this.pmSelectedId = null;
       this.pmRecent = [];
+      this.pmFace = null;
+      this.pmPickMode = 'body';
       if (this.pmTimer) { clearInterval(this.pmTimer); this.pmTimer = null; }
       this.preview = null;
     },

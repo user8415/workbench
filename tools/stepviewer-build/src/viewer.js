@@ -1,4 +1,5 @@
 /* 工作台 3D 查看器入口：STEP + FCStd，打包成挂到 window.StepViewer 的 IIFE。 */
+import * as THREE from 'three';
 import { initParser, parseStepBuffer, parseBrepBuffer, buildThreeScene } from './stepParser.js';
 import { parseFcstd, applyBrepJob, MESH_PARAMS } from './fcstdParser.js';
 import { useThreeScene } from './useThreeScene.js';
@@ -19,6 +20,8 @@ const VIEWS = {
 function createViewer(container) {
   const rig = useThreeScene();
   let disposed = false;
+  let pickMode = 'body'; // body | face
+  let onFacePick = null;
   let ro = null;
   rig.init(container);
   rig.animate();
@@ -175,9 +178,21 @@ function createViewer(container) {
       const hits = rig.raycaster.intersectObjects(rig.currentModel.children, true)
         .filter((h) => h.object && h.object.isMesh && rig.isVisibleInScene(h.object));
       if (!hits.length) return null;
-      const obj = hits[0].object;
+      const hit = hits[0];
+      const obj = hit.object;
       const ud = obj.userData || {};
-      return { object: obj, meshIndex: ud.meshIndex, bodyId: ud.bodyId, label: ud.bodyLabel || ud.productName || '' };
+      let faceNormal = null;
+      if (hit.face && hit.face.normal) {
+        faceNormal = hit.face.normal.clone()
+          .applyMatrix3(new THREE.Matrix3().getNormalMatrix(obj.matrixWorld))
+          .normalize();
+      }
+      return {
+        object: obj, meshIndex: ud.meshIndex, bodyId: ud.bodyId,
+        label: ud.bodyLabel || ud.productName || '',
+        faceIndex: hit.faceIndex, point: hit.point ? hit.point.clone() : null,
+        faceNormal,
+      };
     } catch (e) { return null; }
   }
   async function buildFromResult(result, opts = {}) {
@@ -276,6 +291,28 @@ function createViewer(container) {
     onPick(cb) {
       rig.setPickHandler((event) => {
         const hit = pickAt(event);
+        if (pickMode === 'face') {
+          try { rig.clearBodySelection(); } catch (e) {}
+          if (!hit) {
+            try { rig.clearAllFaceHighlights(); } catch (e) {}
+            this.renderOnce();
+            if (typeof onFacePick === 'function') onFacePick(null);
+            return;
+          }
+          const selected = rig.handleFaceSelection({ object: hit.object, faceIndex: hit.faceIndex }, false);
+          if (selected && selected.error) {
+            try { rig.clearAllFaceHighlights(); } catch (e) {}
+            this.renderOnce();
+            if (typeof onFacePick === 'function') onFacePick({ error: selected.error });
+            return;
+          }
+          const detail = rig.getFaceDetail(hit.object, hit.faceIndex, hit.point, hit.faceNormal);
+          this.renderOnce();
+          if (typeof onFacePick === 'function') {
+            onFacePick(detail && detail.error ? detail : { ...detail, faceId: selected.faceId });
+          }
+          return;
+        }
         if (hit) {
           try { rig.handleBodySelection(hit.object); } catch (e) {}
         } else {
@@ -284,6 +321,25 @@ function createViewer(container) {
         this.renderOnce();
         if (typeof cb === 'function') cb(hit ? { meshIndex: hit.meshIndex, bodyId: hit.bodyId, label: hit.label } : null);
       });
+    },
+    setPickMode(mode) {
+      pickMode = mode === 'face' ? 'face' : 'body';
+      try {
+        if (pickMode === 'face') {
+          rig.clearBodySelection();
+        } else {
+          rig.clearAllFaceHighlights();
+        }
+      } catch (e) {}
+      this.renderOnce();
+      return pickMode;
+    },
+    onFacePick(cb) {
+      onFacePick = typeof cb === 'function' ? cb : null;
+    },
+    clearFaceSelection() {
+      try { rig.clearAllFaceHighlights(); } catch (e) {}
+      this.renderOnce();
     },
     selectMesh(meshIndex) {
       let found = null;

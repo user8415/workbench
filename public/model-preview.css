@@ -146,3 +146,45 @@ html.light .pm-recentname{color:#173a50}
 html.light .pm-recentname:hover{color:#0369a1}
 html.light .pm-recentbtn{border-color:rgba(13,34,51,.12);background:rgba(255,255,255,.7);color:#31536a}
 html.light .pm-recentbtn:hover{color:#0369a1;border-color:#bae6fd;background:#f0faff}
+
+/* ---------- 选面信息卡 ---------- */
+.pm-face{position:absolute;left:12px;bottom:32px;z-index:4;width:318px;max-height:calc(100% - 84px);overflow:auto;
+  border-radius:12px;border:1px solid rgba(255,255,255,.15);background:rgba(7,19,30,.90);
+  box-shadow:0 14px 34px rgba(0,6,12,.46);scrollbar-width:thin}
+.pm-face::-webkit-scrollbar{width:5px}
+.pm-face::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:99px}
+.pm-facehead{display:flex;align-items:center;gap:6px;padding:7px 9px;border-bottom:1px solid rgba(255,255,255,.08);position:sticky;top:0;background:rgba(7,19,30,.96);z-index:1}
+.pm-facetype{font-size:11.5px;font-weight:750;color:#eaf9ff;letter-spacing:.01em}
+.pm-facepart{font-size:8px;font-weight:650;padding:2px 5px;border-radius:999px;background:rgba(94,234,212,.16);border:1px solid rgba(94,234,212,.32);color:#b8f5ea}
+.pm-facepart.partial{background:rgba(251,191,36,.13);border-color:rgba(251,191,36,.28);color:#fde68a}
+.pm-faceid{margin-left:auto;font-family:ui-monospace,Consolas,monospace;font-size:8px;color:#7fa3b9;white-space:nowrap}
+.pm-faceclose{width:18px;height:18px;flex:0 0 18px;border:0;border-radius:50%;background:transparent;color:#8fb0c4;font:inherit;font-size:13px;line-height:1;cursor:pointer;padding:0}
+.pm-faceclose:hover{color:#fff;background:rgba(255,255,255,.10)}
+.pm-facebody{padding:8px 10px 9px}
+.pm-facename{font-size:9.5px;color:#9fc3d8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:7px}
+.pm-facegrid{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;padding:6px 7px;border-radius:8px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.06);margin-bottom:7px}
+.pm-facegrid>div{display:flex;align-items:baseline;justify-content:space-between;gap:6px;font-size:8.5px;color:#8fb0c4;min-width:0}
+.pm-facegrid b{font-size:10px;color:#eaf9ff;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pm-facevec{display:flex;align-items:flex-start;gap:7px;font-size:8.5px;color:#8fb0c4;padding:2px 1px;line-height:1.4}
+.pm-facevec span{flex:0 0 42px;color:#7f9cb2}
+.pm-facevec code{flex:1;min-width:0;font-family:ui-monospace,Consolas,monospace;font-size:8px;color:#d6eaf7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pm-facefoot{display:flex;justify-content:space-between;gap:8px;margin-top:6px;padding-top:6px;border-top:1px solid rgba(255,255,255,.07);font-size:7.5px;color:#6f8da3;line-height:1.4}
+html.light .pm-face{background:rgba(255,255,255,.96);border-color:rgba(13,34,51,.10);box-shadow:0 14px 34px rgba(16,42,67,.16)}
+html.light .pm-facehead{background:rgba(255,255,255,.98);border-bottom-color:rgba(13,34,51,.07)}
+html.light .pm-facetype{color:#062b40}
+html.light .pm-facepart{background:#e6fffa;border-color:#99f6e4;color:#0f766e}
+html.light .pm-facepart.partial{background:#fffbeb;border-color:#fde68a;color:#92400e}
+html.light .pm-faceid{color:#6b8093}
+html.light .pm-faceclose{color:#5f7b91}
+html.light .pm-faceclose:hover{color:#0b2c40;background:rgba(13,34,51,.06)}
+html.light .pm-facename{color:#31536a}
+html.light .pm-facegrid{background:#f7fbff;border-color:rgba(13,34,51,.06)}
+html.light .pm-facegrid>div{color:#5f7b91}
+html.light .pm-facegrid b{color:#0b2c40}
+html.light .pm-facevec{color:#5f7b91}
+html.light .pm-facevec span{color:#6b8093}
+html.light .pm-facevec code{color:#173a50}
+html.light .pm-facefoot{color:#7b90a2;border-top-color:rgba(13,34,51,.07)}
+@media(max-width:980px){
+  .pm-face{left:12px;right:12px;width:auto;bottom:30px;max-height:38%}
+}

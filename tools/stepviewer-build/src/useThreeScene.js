@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { analyzeFace } from './faceAnalysis.js'
 // 工序着色使用 utils 中的混合公式（与单元测试共享同一实现）；
 // 本文件内已有同名的整面覆盖函数 paintBrepFaceVertexColor，故此处别名导入避免遮蔽。
 import { blendVertexColor, matchShellsToMeshesByFaceCount } from './utils.js'
@@ -1557,6 +1558,27 @@ export function useThreeScene() {
     return aggregate
   }
 
+  /**
+   * 选中面的几何信息（平面/圆柱/圆锥/球面/自由曲面，含部分面判断）。
+   * 由三角网格拟合，返回世界坐标与模型单位。
+   */
+  function getFaceDetail(mesh, faceIndex, clickPoint, clickNormal) {
+    if (!mesh || !mesh.isMesh) return { error: '该对象不是可选的网格' }
+    const brepInfo = meshBrepMap.get(mesh)
+    if (!brepInfo || !Array.isArray(brepInfo.faces) || !brepInfo.faces.length) {
+      return { error: '该模型没有面拓扑信息，无法选面' }
+    }
+    let face = null
+    for (const f of brepInfo.faces) {
+      if (faceIndex >= f.first && faceIndex <= f.last) {
+        face = f
+        break
+      }
+    }
+    if (!face) return { error: '未找到对应的 CAD 面' }
+    return analyzeFace(mesh, brepInfo.geometry || mesh.geometry, face, clickPoint, clickNormal)
+  }
+
   function estimatePointMarkerSize() {
     if (!currentModel) return 0.5
     const box = new THREE.Box3().setFromObject(currentModel)
@@ -1935,6 +1957,7 @@ export function useThreeScene() {
     removePointMarker,
     estimatePointMarkerSize,
     getBodyDetail,
+    getFaceDetail,
     computeMeshStats,
     dispose,
     // Runs on a left click that never crossed the drag threshold — the single
