@@ -382,7 +382,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 
           <div class="panel glass cstats-panel">
             <div class="cstats-head">
-              <div class="cstats-title"><b>代码贡献</b><span>{{ codeStats && codeStats.repo ? codeStats.repo : 'Gogs 仓库' }} · Python 非测试口径</span></div>
+              <div class="cstats-title"><b>代码贡献</b><span>{{ codeStats && codeStats.repo ? codeStats.repo : 'Gogs 仓库' }}<template v-if="codeStats && codeStats.branch"> · Git {{ codeStats.branch }}</template> · Python 非测试口径</span></div>
               <div class="cstats-seg">
                 <button v-for="o in codeDayOptions" :key="o.value" type="button" :class="{on: codeStatsDays===o.value}" @click="setCodeDays(o.value)">{{ o.label }}</button>
               </div>

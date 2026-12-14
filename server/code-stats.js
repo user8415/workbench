@@ -241,14 +241,42 @@ async function getCodeStats({ db, project, days = 30, gogsUrl = '', force = fals
   }
   const aliases = db.prepare('SELECT author_key, username FROM project_git_aliases WHERE project_id = ?').all(project.id);
 
+  // HEAD 可能指向尚未提交的默认分支（如 master），而实际提交在 main 上。
+  // 先确认 HEAD 有提交；没有就按最近提交时间挑一个分支/标签。
+  let ref = 'HEAD';
+  let branch = '';
+  try {
+    branch = (await runGit(repo, ['symbolic-ref', '--short', 'HEAD'])).trim();
+  } catch {}
+  try {
+    await runGit(repo, ['rev-parse', '--verify', '--quiet', 'HEAD']);
+  } catch {
+    let fallback = '';
+    try {
+      const out = await runGit(repo, ['for-each-ref', '--sort=-committerdate', '--format=%(refname:short)', 'refs/heads']);
+      fallback = out.trim().split(/\r?\n/).filter(Boolean)[0] || '';
+    } catch {}
+    if (!fallback) {
+      try {
+        const out = await runGit(repo, ['for-each-ref', '--sort=-creatordate', '--format=%(refname:short)', 'refs/tags']);
+        fallback = out.trim().split(/\r?\n/).filter(Boolean)[0] || '';
+      } catch {}
+    }
+    if (!fallback) {
+      return { available: false, reason: '仓库还没有任何提交（默认分支为空）', days: range, repo: project.gogs_repo || '' };
+    }
+    ref = fallback;
+    branch = fallback;
+  }
+
   let commitText = '';
   let pyText = '';
   try {
     commitText = await runGit(repo, [
-      'log', '--since=' + since, '--no-merges', '--format=' + fmt,
+      'log', ref, '--since=' + since, '--no-merges', '--format=' + fmt,
     ]);
     pyText = await runGit(repo, [
-      'log', '--since=' + since, '--no-merges', '--numstat', '--format=' + fmt,
+      'log', ref, '--since=' + since, '--no-merges', '--numstat', '--format=' + fmt,
       '--', '*.py',
     ]);
   } catch (e) {
@@ -256,7 +284,7 @@ async function getCodeStats({ db, project, days = 30, gogsUrl = '', force = fals
       ? '服务器未安装 git，无法统计代码贡献'
       : '读取 Git 历史失败：' + ((e && e.message) || '未知错误');
     console.error('[code-stats]', project.id, msg);
-    return { available: false, reason: msg, days: range, repo: project.gogs_repo };
+    return { available: false, reason: msg, days: range, repo: project.gogs_repo, branch };
   }
 
   const commits = parseCommitLog(commitText);
@@ -406,6 +434,7 @@ async function getCodeStats({ db, project, days = 30, gogsUrl = '', force = fals
   const result = {
     available: true,
     repo: project.gogs_repo,
+    branch: branch || '',
     days: range,
     generated_at: new Date().toISOString(),
     duration_ms: Date.now() - started,
