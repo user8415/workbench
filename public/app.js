@@ -1694,7 +1694,7 @@ const app = createApp({
         es.addEventListener('file-perms', async () => {
           const prevAccess = !!this.cabinetPerms?.access;
           await this.loadCabinetPerms();
-          if (!this.canAccessFiles()) {
+          if (!this.canAccessFiles) {
             if (this.view === 'files') {
               this.view = 'tickets';
               this.fileEntries = [];
@@ -2785,9 +2785,9 @@ const app = createApp({
         return;
       }
       if (n.category === 'file') {
-        if (!this.canAccessFiles()) {
+        if (!this.canAccessFiles) {
           await this.loadCabinetPerms();
-          if (!this.canAccessFiles()) {
+          if (!this.canAccessFiles) {
             if (this.fileRequestPending) {
               const reqPath = this.fileRequestInfo?.path || '';
               if (n.path && n.path !== reqPath) { await this.requestFileAccess(n.path); return; }
