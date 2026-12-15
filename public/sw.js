@@ -2,7 +2,7 @@
    - 只缓存应用外壳与静态资源（stale-while-revalidate）
    - 绝不拦截 /api/*（含 /api/events SSE）与非 GET 请求，实时消息不受影响
    - 导航请求 network-first，断网时回退缓存的首页 */
-const CACHE = 'wb-pwa-v1';
+const CACHE = 'wb-pwa-v2';
 const PRECACHE = [
   '/',
   '/manifest.webmanifest',
@@ -33,6 +33,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
   if (url.pathname.startsWith('/api/')) return; // 接口与 SSE 直连，不进 SW
+  if (url.pathname.startsWith('/media/')) return; // 附件按登录与项目权限访问，不写入浏览器缓存
 
   if (req.mode === 'navigate') {
     event.respondWith(
