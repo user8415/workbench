@@ -195,6 +195,35 @@ const app = createApp({
       mcSearchTimer: null,
       mcTicketSeq: 0,
       messageReturnView: 'tickets',
+      forumLoaded: false,
+      forumLoading: false,
+      forumThreads: [],
+      forumTotal: 0,
+      forumPage: 1,
+      forumPageSize: 15,
+      forumSort: 'latest',
+      forumCategory: 'all',
+      forumFilter: 'all',
+      forumSearch: '',
+      forumSearchTimer: null,
+      forumCounts: {},
+      forumSelected: null,
+      forumDetailLoading: false,
+      forumReplyBody: '',
+      forumReplySubmitting: false,
+      forumReturnView: 'tickets',
+      forumThreadTitle: '',
+      forumThreadBody: '',
+      forumThreadCategory: 'discuss',
+      forumThreadTickets: [],
+      forumComposerOpen: false,
+      forumPosting: false,
+      forumMention: { open: false, target: '', query: '', start: 0, end: 0, results: [] },
+      forumMentionSeq: 0,
+      forumTicketPicker: { open: false, project_id: '', q: '', template_id: '', status: '', assignee: '', workpiece_type: '', operation_id: '', sort: 'recent', page: 1, page_size: 10, total: 0, items: [], loading: false, error: '' },
+      forumTicketOptions: { projects: [], templates: [], members: [], workpiece_types: [], operation_ids: [] },
+      forumTicketOptionsLoaded: false,
+      forumPickerSelected: [],
       todos: [],
       todosCounts: { all: 0, rework: 0, testing: 0, feedback: 0 },
       todosLoading: false,
@@ -207,13 +236,14 @@ const app = createApp({
         { key: 'ticket', label: '工单' },
         { key: 'notice', label: '提醒' },
         { key: 'file', label: '文件柜' },
+        { key: 'forum', label: '论坛' },
         { key: 'system', label: '系统' },
       ],
       desktopNotifCats: (() => {
         try {
           const v = JSON.parse(localStorage.getItem('wb_desktop_ncats') || 'null');
-          return Array.isArray(v) ? v : ['ticket', 'notice', 'file', 'system'];
-        } catch { return ['ticket', 'notice', 'file', 'system']; }
+          return Array.isArray(v) ? v : ['ticket', 'notice', 'file', 'forum', 'system'];
+        } catch { return ['ticket', 'notice', 'file', 'forum', 'system']; }
       })(),
       desktopNotif: (() => {
         // 默认开启：未做过选择且浏览器已授权 → 直接启用；明确点过「关」才保持关闭
@@ -394,7 +424,7 @@ const app = createApp({
       return this.projects.find((p) => p.id === this.projectId) || null;
     },
     currentViewLabel() {
-      return { tickets: '工单', worklog: '项目日志', summary: '项目汇总', detail: '工单详情', templates: '工单模板', files: '文件柜', admin: '管理后台', profile: '个人主页', messages: '消息中心' }[this.view] || '研发工作台';
+      return { tickets: '工单', worklog: '项目日志', summary: '项目汇总', detail: '工单详情', templates: '工单模板', files: '文件柜', admin: '管理后台', profile: '个人主页', messages: '消息中心', forum: '系统论坛' }[this.view] || '研发工作台';
     },
     detailIssues() {
       return (this.detail?.issues || []).slice().sort((a, b) => {
@@ -676,8 +706,59 @@ const app = createApp({
         { key: 'notice', label: '提醒', count: c.notice?.total || 0 },
         { key: 'file', label: '文件柜', count: c.file?.total || 0 },
         { key: 'announcement', label: '公告', count: c.announcement?.total || 0 },
+        { key: 'forum', label: '论坛', count: c.forum?.total || 0 },
         { key: 'system', label: '系统', count: c.system?.total || 0 },
       ];
+    },
+    forumCategories() {
+      const c = this.forumCounts || {};
+      return [
+        { key: 'all', label: '全部', count: c.all || 0 },
+        { key: 'announcement', label: '公告', count: c.announcement || 0 },
+        { key: 'discuss', label: '讨论', count: c.discuss || 0 },
+        { key: 'help', label: '求助', count: c.help || 0 },
+        { key: 'share', label: '分享', count: c.share || 0 },
+      ];
+    },
+    forumFilters() {
+      const c = this.forumCounts || {};
+      return [
+        { key: 'all', label: '全部帖子', count: c.all || 0 },
+        { key: 'mine', label: '我的帖子', count: c.mine || 0 },
+        { key: 'replied', label: '我参与的', count: c.replied || 0 },
+        { key: 'mentioned', label: '@我的', count: c.mentioned || 0 },
+      ];
+    },
+    forumPageCount() {
+      return Math.max(1, Math.ceil(this.forumTotal / this.forumPageSize));
+    },
+    forumTicketPageCount() {
+      return Math.max(1, Math.ceil((this.forumTicketPicker.total || 0) / (this.forumTicketPicker.page_size || 10)));
+    },
+    forumPickerTemplateOptions() {
+      const projectId = Number(this.forumTicketPicker.project_id) || 0;
+      const seen = new Set();
+      const out = [];
+      for (const t of this.forumTicketOptions.templates || []) {
+        if (projectId && t.project_id !== projectId) continue;
+        const key = String(t.id) + ':' + String(t.name || '');
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(t);
+      }
+      return out;
+    },
+    forumPickerMemberOptions() {
+      const projectId = Number(this.forumTicketPicker.project_id) || 0;
+      const seen = new Set();
+      const out = [];
+      for (const m of this.forumTicketOptions.members || []) {
+        if (projectId && m.project_id !== projectId) continue;
+        if (seen.has(m.username)) continue;
+        seen.add(m.username);
+        out.push(m);
+      }
+      return out;
     },
     messagePageCount() {
       return Math.max(1, Math.ceil(this.messageTotal / this.messagePageSize));
@@ -1420,6 +1501,11 @@ const app = createApp({
         this.loadTodos(true);
         return;
       }
+      if (from === 'forum') {
+        this.detailFrom = 'tickets';
+        this.view = 'forum';
+        return;
+      }
       // 工单列表进入 → 回原列表页（page / 筛选 / 排序均保留）
       this.view = 'tickets';
       this.loadTickets();
@@ -1555,6 +1641,7 @@ const app = createApp({
       }
       if (n && n.category === 'ticket') return '查看工单';
       if (n && n.category === 'announcement') return '查看公告';
+      if (n && n.category === 'forum') return '查看帖子';
       return '查看消息';
     },
     notifActionDisabled(n) {
@@ -1563,7 +1650,7 @@ const app = createApp({
       return !n.path || (!!reqPath && n.path === reqPath);
     },
     messageCategoryLabel(category) {
-      return { ticket: '工单', file: '文件柜', announcement: '公告', system: '系统', notice: '提醒' }[category] || '消息';
+      return { ticket: '工单', file: '文件柜', announcement: '公告', forum: '论坛', system: '系统', notice: '提醒' }[category] || '消息';
     },
     connectNotificationStream() {
       if (this.notifSource || !this.user || typeof EventSource === 'undefined') return;
@@ -1715,6 +1802,7 @@ const app = createApp({
         this._notifRefreshTimer = null;
         await this.loadNotifications(true);
         if (this.view === 'messages') await this.loadMessages(this.messagePage, true);
+        if (this.view === 'forum') await this.loadForumThreads(this.forumPage, true);
       }, delay);
     },
     async loadNotifications(silent = false) {
@@ -2170,6 +2258,401 @@ const app = createApp({
       this.mcTicket = null;
       await this.loadMessages(1);
     },
+    async openForum() {
+      if (this.view !== 'forum') this.forumReturnView = this.view;
+      this.clearBanners();
+      this.notifOpen = false;
+      this.view = 'forum';
+      this.forumSelected = null;
+      this.forumReplyBody = '';
+      await this.loadForumThreads(this.forumLoaded ? this.forumPage : 1, true);
+    },
+    closeForum() {
+      const back = this.forumReturnView && this.forumReturnView !== 'forum' ? this.forumReturnView : 'tickets';
+      this.view = back === 'detail' && !this.detail ? 'tickets' : back;
+      this.forumSelected = null;
+      this.forumReplyBody = '';
+      this.closeForumMention();
+    },
+    async loadForumThreads(page = 1, silent = false) {
+      if (!this.user) return;
+      this.forumLoading = true;
+      try {
+        const q = new URLSearchParams({
+          category: this.forumCategory,
+          filter: this.forumFilter,
+          sort: this.forumSort,
+          page: String(page),
+          page_size: String(this.forumPageSize),
+        });
+        const keyword = String(this.forumSearch || '').trim();
+        if (keyword) q.set('q', keyword);
+        const res = await this.api('/api/forum/threads?' + q);
+        this.forumThreads = res.items || [];
+        this.forumTotal = res.total || 0;
+        this.forumPage = res.page || page;
+        this.forumCounts = res.counts || {};
+        this.forumLoaded = true;
+      } catch (e) {
+        if (!silent) this.toastMsg(e.message, true);
+      } finally {
+        this.forumLoading = false;
+      }
+    },
+    scheduleForumSearch() {
+      clearTimeout(this.forumSearchTimer);
+      this.forumSearchTimer = setTimeout(() => {
+        this.forumPage = 1;
+        this.loadForumThreads(1, true);
+      }, 280);
+    },
+    async switchForumCategory(category) {
+      this.forumCategory = category;
+      this.forumPage = 1;
+      await this.loadForumThreads(1);
+    },
+    async switchForumFilter(filter) {
+      this.forumFilter = filter;
+      this.forumPage = 1;
+      await this.loadForumThreads(1);
+    },
+    async changeForumSort() {
+      this.forumPage = 1;
+      await this.loadForumThreads(1, true);
+    },
+    async selectForumThread(t) {
+      if (!t) return;
+      this.forumSelected = t;
+      this.forumReplyBody = '';
+      this.closeForumMention();
+      this.forumDetailLoading = true;
+      try {
+        const res = await this.api('/api/forum/threads/' + t.id);
+        this.forumSelected = res;
+        this.forumThreads = this.forumThreads.map((x) => (x.id === res.id ? { ...x, tickets: res.tickets, ticket_count: res.ticket_count, reply_count: res.reply_count } : x));
+        await this.refreshMessageCounts();
+      } catch (e) {
+        this.forumSelected = null;
+        this.toastMsg(e.message, true);
+      } finally {
+        this.forumDetailLoading = false;
+      }
+    },
+    async openForumThread(id) {
+      const threadId = Number(id);
+      if (!threadId) return;
+      if (this.view !== 'forum') this.forumReturnView = this.view;
+      this.view = 'forum';
+      this.notifOpen = false;
+      this.forumSelected = null;
+      this.forumReplyBody = '';
+      this.forumDetailLoading = true;
+      try {
+        const res = await this.api('/api/forum/threads/' + threadId);
+        this.forumSelected = res;
+        this.forumLoaded = true;
+        if (!this.forumThreads.length) await this.loadForumThreads(1, true);
+        else this.forumThreads = this.forumThreads.map((x) => (x.id === res.id ? { ...x, tickets: res.tickets, ticket_count: res.ticket_count, reply_count: res.reply_count } : x));
+        await this.refreshMessageCounts();
+      } catch (e) {
+        this.toastMsg(e.message, true);
+      } finally {
+        this.forumDetailLoading = false;
+      }
+    },
+    forumMentionParts(text) {
+      const value = String(text || '');
+      const out = [];
+      const re = /@([A-Za-z0-9_][A-Za-z0-9_.-]{0,63})/g;
+      let last = 0;
+      let match;
+      while ((match = re.exec(value))) {
+        if (match.index > last) out.push({ kind: 'text', text: value.slice(last, match.index) });
+        out.push({ kind: 'mention', text: match[0], username: match[1] });
+        last = re.lastIndex;
+      }
+      if (last < value.length) out.push({ kind: 'text', text: value.slice(last) });
+      return out;
+    },
+    closeForumMention() {
+      this.forumMention.open = false;
+      this.forumMention.results = [];
+      this.forumMention.query = '';
+    },
+    scheduleForumMentionClose() {
+      setTimeout(() => {
+        if (this.forumMention.open) this.closeForumMention();
+      }, 150);
+    },
+    async onForumBodyInput(target, event) {
+      const field = target === 'thread' ? 'forumThreadBody' : 'forumReplyBody';
+      const value = event && event.target ? event.target.value : (this[field] || '');
+      this[field] = value;
+      const pos = event && event.target && typeof event.target.selectionStart === 'number'
+        ? event.target.selectionStart
+        : value.length;
+      const before = value.slice(0, pos);
+      const match = before.match(/(^|[^A-Za-z0-9_.-])@([A-Za-z0-9_][A-Za-z0-9_.-]{0,63})?$/);
+      if (!match) {
+        this.closeForumMention();
+        return;
+      }
+      const start = before.lastIndexOf('@');
+      const query = match[2] || '';
+      this.forumMention.open = true;
+      this.forumMention.target = target;
+      this.forumMention.query = query;
+      this.forumMention.start = start;
+      this.forumMention.end = pos;
+      await this.searchForumMention(query);
+    },
+    async searchForumMention(q) {
+      const seq = ++this.forumMentionSeq;
+      try {
+        const res = await this.api('/api/forum/users?q=' + encodeURIComponent(q || ''));
+        if (seq === this.forumMentionSeq && this.forumMention.open) this.forumMention.results = res.items || [];
+      } catch {
+        if (seq === this.forumMentionSeq && this.forumMention.open) this.forumMention.results = [];
+      }
+    },
+    pickForumMention(user) {
+      if (!user || !this.forumMention.open) return;
+      const target = this.forumMention.target;
+      const field = target === 'thread' ? 'forumThreadBody' : 'forumReplyBody';
+      const body = String(this[field] || '');
+      const start = this.forumMention.start;
+      const end = this.forumMention.end;
+      const inserted = '@' + user.username + ' ';
+      this[field] = body.slice(0, start) + inserted + body.slice(end);
+      const pos = start + inserted.length;
+      this.closeForumMention();
+      this.$nextTick(() => {
+        const el = this.$refs[target === 'thread' ? 'forumThreadBody' : 'forumReplyBody'];
+        if (!el) return;
+        el.focus();
+        try { el.setSelectionRange(pos, pos); } catch {}
+      });
+    },
+    openForumComposer() {
+      this.forumThreadTitle = '';
+      this.forumThreadBody = '';
+      this.forumThreadCategory = 'discuss';
+      this.forumThreadTickets = [];
+      this.forumComposerOpen = true;
+      this.closeForumMention();
+    },
+    closeForumComposer() {
+      if (this.forumPosting) return;
+      this.forumComposerOpen = false;
+      this.forumTicketPicker.open = false;
+      this.closeForumMention();
+    },
+    async submitForumThread() {
+      if (this.forumPosting) return;
+      const title = String(this.forumThreadTitle || '').trim();
+      const body = String(this.forumThreadBody || '').trim();
+      if (!title) { this.toastMsg('请填写帖子标题', true); return; }
+      if (!body) { this.toastMsg('请填写帖子内容', true); return; }
+      this.forumPosting = true;
+      try {
+        const res = await this.api('/api/forum/threads', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title,
+            body,
+            category: this.forumThreadCategory,
+            tickets: this.forumThreadTickets.map((t) => t.id),
+          }),
+        });
+        this.forumComposerOpen = false;
+        this.forumThreadTickets = [];
+        this.forumSelected = res.thread || null;
+        this.forumReplyBody = '';
+        this.forumCategory = 'all';
+        this.forumFilter = 'all';
+        this.forumSort = 'latest';
+        this.forumSearch = '';
+        this.forumPage = 1;
+        await this.loadForumThreads(1, true);
+        await this.refreshMessageCounts();
+        this.toastMsg('帖子已发布');
+      } catch (e) {
+        this.toastMsg(e.message, true);
+      } finally {
+        this.forumPosting = false;
+      }
+    },
+    async submitForumReply() {
+      if (this.forumReplySubmitting || !this.forumSelected) return;
+      const body = String(this.forumReplyBody || '').trim();
+      if (!body) { this.toastMsg('请输入回复内容', true); return; }
+      this.forumReplySubmitting = true;
+      try {
+        const res = await this.api('/api/forum/threads/' + this.forumSelected.id + '/replies', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ body }),
+        });
+        this.forumSelected = res.thread || this.forumSelected;
+        this.forumReplyBody = '';
+        this.closeForumMention();
+        await this.loadForumThreads(this.forumPage, true);
+        this.toastMsg('回复成功');
+      } catch (e) {
+        this.toastMsg(e.message, true);
+      } finally {
+        this.forumReplySubmitting = false;
+      }
+    },
+    async patchForumThread(t, patch) {
+      const target = t || this.forumSelected;
+      if (!target) return;
+      try {
+        const res = await this.api('/api/forum/threads/' + target.id, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(patch),
+        });
+        if (this.forumSelected && this.forumSelected.id === target.id) this.forumSelected = res.thread;
+        await this.loadForumThreads(this.forumPage, true);
+        this.toastMsg('帖子已更新');
+      } catch (e) {
+        this.toastMsg(e.message, true);
+      }
+    },
+    async toggleForumPin(t) {
+      const target = t || this.forumSelected;
+      if (!target) return;
+      await this.patchForumThread(target, { pinned: !target.pinned });
+    },
+    async toggleForumLock(t) {
+      const target = t || this.forumSelected;
+      if (!target) return;
+      await this.patchForumThread(target, { locked: !target.locked });
+    },
+    async deleteForumThread(t) {
+      const target = t || this.forumSelected;
+      if (!target) return;
+      const ok = await this.confirmDialog('删除帖子', '确认删除帖子《' + target.title + '》及其全部评论？此操作不可恢复。', { danger: true, okText: '删除' });
+      if (!ok) return;
+      try {
+        await this.api('/api/forum/threads/' + target.id, { method: 'DELETE' });
+        if (this.forumSelected && this.forumSelected.id === target.id) this.forumSelected = null;
+        await this.loadForumThreads(this.forumPage, true);
+        await this.refreshMessageCounts();
+        this.toastMsg('帖子已删除');
+      } catch (e) {
+        this.toastMsg(e.message, true);
+      }
+    },
+    openForumTicketPicker() {
+      this.forumPickerSelected = this.forumThreadTickets.slice();
+      this.forumTicketPicker.open = true;
+      this.forumTicketPicker.page = 1;
+      this.forumTicketPicker.error = '';
+      this.loadForumTicketOptions().then(() => this.loadForumTickets(1));
+    },
+    closeForumTicketPicker() {
+      this.forumTicketPicker.open = false;
+    },
+    async loadForumTicketOptions(force = false) {
+      if (this.forumTicketOptionsLoaded && !force) return;
+      try {
+        const res = await this.api('/api/forum/options');
+        this.forumTicketOptions = {
+          projects: res.projects || [],
+          templates: res.templates || [],
+          members: res.members || [],
+          workpiece_types: res.workpiece_types || [],
+          operation_ids: res.operation_ids || [],
+        };
+        this.forumTicketOptionsLoaded = true;
+      } catch (e) {
+        this.forumTicketPicker.error = e.message || '工单筛选项加载失败';
+      }
+    },
+    async loadForumTickets(page = 1) {
+      const p = this.forumTicketPicker;
+      p.loading = true;
+      p.error = '';
+      try {
+        const q = new URLSearchParams({
+          page: String(page),
+          page_size: String(p.page_size || 10),
+          sort: p.sort || 'recent',
+        });
+        if (p.project_id) q.set('project_id', String(p.project_id));
+        if (String(p.q || '').trim()) q.set('q', String(p.q).trim());
+        if (p.template_id) q.set('template_id', String(p.template_id));
+        if (p.status) q.set('status', p.status);
+        if (p.assignee) q.set('assignee', p.assignee);
+        if (p.workpiece_type) q.set('workpiece_type', p.workpiece_type);
+        if (p.operation_id) q.set('operation_id', p.operation_id);
+        const res = await this.api('/api/forum/tickets?' + q);
+        p.items = res.items || [];
+        p.total = res.total || 0;
+        p.page = res.page || page;
+      } catch (e) {
+        p.items = [];
+        p.total = 0;
+        p.error = e.message || '工单检索失败';
+      } finally {
+        p.loading = false;
+      }
+    },
+    scheduleForumTicketSearch() {
+      clearTimeout(this._forumTicketTimer);
+      this._forumTicketTimer = setTimeout(() => {
+        this.forumTicketPicker.page = 1;
+        this.loadForumTickets(1);
+      }, 280);
+    },
+    changeForumTicketProject() {
+      this.forumTicketPicker.template_id = '';
+      this.forumTicketPicker.assignee = '';
+      this.forumTicketPicker.page = 1;
+      this.loadForumTickets(1);
+    },
+    changeForumTicketFilter() {
+      this.forumTicketPicker.page = 1;
+      this.loadForumTickets(1);
+    },
+    isForumPickerSelected(id) {
+      return this.forumPickerSelected.some((t) => t.id === id);
+    },
+    toggleForumPickerTicket(t) {
+      if (!t) return;
+      const i = this.forumPickerSelected.findIndex((x) => x.id === t.id);
+      if (i >= 0) { this.forumPickerSelected.splice(i, 1); return; }
+      if (this.forumPickerSelected.length >= 10) { this.toastMsg('最多关联 10 张工单', true); return; }
+      this.forumPickerSelected.push(t);
+    },
+    confirmForumTickets() {
+      this.forumThreadTickets = this.forumPickerSelected.slice();
+      this.forumTicketPicker.open = false;
+    },
+    removeForumThreadTicket(id) {
+      this.forumThreadTickets = this.forumThreadTickets.filter((t) => t.id !== id);
+    },
+    async openForumTicket(t) {
+      if (!t) return;
+      try {
+        const ticket = await this.api('/api/tickets/' + t.id);
+        if (this.projectId !== ticket.project_id) {
+          this.projectId = ticket.project_id;
+          this.assignMembers = [];
+          this.assignMembersProjectId = null;
+          this.assigneeFilter = '';
+          await this.loadCabinetPerms();
+          await this.loadTemplates();
+          await this.loadTickets();
+        }
+        await this.openDetail({ id: ticket.id }, { from: 'forum' });
+      } catch (e) {
+        await this.openDialog({ mode: 'alert', title: '无法查看工单', message: e.message || '没有权限或工单已删除', okText: '知道了' });
+      }
+    },
     async loadAnnouncement() {
       try {
         const res = await this.api('/api/announcement');
@@ -2317,6 +2800,10 @@ const app = createApp({
           message_id: n.id, read: true,
         };
         this.announcementOpen = true;
+        return;
+      }
+      if (n.category === 'forum' && n.target_type === 'forum_thread') {
+        await this.openForumThread(Number(n.target_id));
         return;
       }
       if (n.category !== 'ticket' || !n.ticket_id) return;
@@ -2499,7 +2986,9 @@ const app = createApp({
     setupDetailSpy() {
       if (this._detailSpy) { this._detailSpy.disconnect(); this._detailSpy = null; }
       if (this.view !== 'detail') return;
-      const screen = this.$el?.querySelector('.screen.on');
+      const screen = (this.$el && typeof this.$el.querySelector === 'function')
+        ? this.$el.querySelector('.screen.on')
+        : document.querySelector('.screen.on');
       if (!screen || typeof IntersectionObserver === 'undefined') return;
       const sections = this.detailNavItems.map((item) => document.getElementById(item.id)).filter(Boolean);
       if (!sections.length) return;
@@ -5735,6 +6224,9 @@ const app = createApp({
       if (e.key !== 'Escape') return;
       if (this.codeFileOpen) { this.closeCodeFilePicker(); return; }
       if (this.pageMapOpen) { this.closePageMap(); return; }
+      if (this.forumMention.open) { this.closeForumMention(); return; }
+      if (this.forumTicketPicker.open) { this.closeForumTicketPicker(); return; }
+      if (this.forumComposerOpen) { this.closeForumComposer(); return; }
       if (this.announcementOpen) { this.dismissAnnouncement(); return; }
       if (this.preview && this.preview.type === 'model' && this.pmFace) { this.pmClearFace(); return; }
       if (this.preview) { this.closePreview(); return; }
@@ -5778,7 +6270,13 @@ const app = createApp({
     document.addEventListener('visibilitychange', this.bannerVisibilityHandler);
     this.bannerPagehideHandler = () => this.releaseBannerClaims();
     window.addEventListener('pagehide', this.bannerPagehideHandler);
-    this.notifPoll = setInterval(() => { if (this.user) { this.loadNotifications(true); if (this.view === 'messages') this.loadMessages(this.messagePage, true); this.loadTodos(true); } }, 30000);
+    this.notifPoll = setInterval(() => {
+      if (!this.user) return;
+      this.loadNotifications(true);
+      if (this.view === 'messages') this.loadMessages(this.messagePage, true);
+      if (this.view === 'forum') this.loadForumThreads(this.forumPage, true);
+      this.loadTodos(true);
+    }, 30000);
   },
   beforeUnmount() {
     window.removeEventListener('keydown', this.onGlobalKey);

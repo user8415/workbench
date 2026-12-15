@@ -3953,9 +3953,9 @@ app.post('/api/admin/announcements', (req, res) => {
   res.json(announcementView(req.user, announcement));
 });
 
-const MESSAGE_CATEGORIES = new Set(['ticket', 'file', 'announcement', 'system', 'notice']);
+const MESSAGE_CATEGORIES = new Set(['ticket', 'file', 'announcement', 'forum', 'system', 'notice']);
 function messageCountsFor(username) {
-  const counts = { ticket: { total: 0, unread: 0 }, file: { total: 0, unread: 0 }, announcement: { total: 0, unread: 0 }, system: { total: 0, unread: 0 } };
+  const counts = { ticket: { total: 0, unread: 0 }, file: { total: 0, unread: 0 }, announcement: { total: 0, unread: 0 }, forum: { total: 0, unread: 0 }, system: { total: 0, unread: 0 } };
   const rows = db.prepare('SELECT category, COUNT(*) AS total, SUM(CASE WHEN read_at IS NULL THEN 1 ELSE 0 END) AS unread FROM messages WHERE username = ? GROUP BY category').all(username);
   for (const row of rows) {
     if (!counts[row.category]) counts[row.category] = { total: 0, unread: 0 };
@@ -4049,6 +4049,25 @@ app.post('/api/tickets/:id/read-messages', (req, res) => {
   const r = db.prepare('UPDATE messages SET read_at = COALESCE(read_at, ?) WHERE username = ? AND ticket_id = ? AND read_at IS NULL').run(nowIso(), req.user, id);
   if (r.changes > 0) pushUserEvent(req.user, 'message-read', { ticket: id });
   res.json({ ok: true, changed: r.changes });
+});
+
+require('./forum')(app, {
+  db,
+  nowIso,
+  isAdminReq,
+  canRead,
+  projectActive,
+  templateById,
+  ticketKeyLabel,
+  parseJsonObject,
+  parseStringArray,
+  knownUsernames,
+  displayNameFor,
+  insertMessage,
+  messageById,
+  pushUserEvent,
+  auditLog,
+  STATUS_LABELS,
 });
 
 function issueView(row) {

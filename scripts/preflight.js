@@ -23,6 +23,7 @@ const JS_FILES = [
   'server/index.js',
   'server/code-stats.js',
   'server/excel-export.js',
+  'server/forum.js',
   'public/app.js',
   'public/worklog.js',
   'public/ui-select.js',
@@ -32,6 +33,8 @@ const JS_FILES = [
   'public/liquid-orb.js',
   'public/sw.js',
   'scripts/smoke-security.js',
+  'scripts/smoke-forum.js',
+  'scripts/smoke-result-model.js',
 ];
 const DUP_BLOCK_FILES = ['public/app.js', 'public/worklog.js'];
 const OPTION_BLOCKS = ['computed', 'methods', 'watch'];

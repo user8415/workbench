@@ -25,6 +25,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
 <link rel="stylesheet" href="/custom.css?v=20261215y3">
 <link rel="stylesheet" href="/messages.css?v=20261204m2">
+<link rel="stylesheet" href="/forum.css?v=20261215f1">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
 <link rel="stylesheet" href="/liquid-tabs.css?v=20261207t6">
@@ -83,6 +84,15 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
           <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>
           <span>管理后台</span>
           <span v-if="fileRequests.length" class="b-reqbadge">{{ fileRequests.length }}</span>
+        </button>
+        <button type="button" class="b-tile" :class="{on:view==='messages'}" title="消息通知" @click="openMessages('all')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M18 8a6 6 0 10-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
+          <span>消息通知</span>
+          <span v-if="messageUnread" class="b-reqbadge">{{ messageUnread > 99 ? '99+' : messageUnread }}</span>
+        </button>
+        <button type="button" class="b-tile" :class="{on:view==='forum'}" title="系统论坛" @click="openForum()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5h16v11H9l-5 3z"/><path d="M8 9h8M8 12h5"/></svg>
+          <span>系统论坛</span>
         </button>
       </div>
       <div class="b-projhead">
@@ -1184,6 +1194,164 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
           </div>
         </section>
 
+        <section v-if="view==='forum'" class="screen on forum-screen">
+          <div class="pagehead forum-pagehead">
+            <div>
+              <div class="ptitle">系统论坛</div>
+              <div class="psub">交流问题 · @ 提及同事 · 关联工单 · 回复同步消息中心</div>
+            </div>
+            <div class="phead-r">
+              <button class="btn ghost" @click="closeForum">返回</button>
+              <button class="btn ghost" :disabled="forumLoading" @click="loadForumThreads(forumPage)">刷新</button>
+              <button class="btn primary" @click="openForumComposer">发布新帖</button>
+            </div>
+          </div>
+          <div class="forum-shell glass">
+            <aside class="forum-rail">
+              <div class="forum-rail-title">板块</div>
+              <button v-for="c in forumCategories" :key="c.key" type="button" class="forum-cat" :class="{on:forumCategory===c.key}" @click="switchForumCategory(c.key)">
+                <span class="forum-catdot" :class="'forum-dot-'+c.key"></span>
+                <span class="forum-catname">{{ c.label }}</span>
+                <b>{{ c.count }}</b>
+              </button>
+              <div class="forum-rail-title forum-rail-title2">我的</div>
+              <button v-for="f in forumFilters" :key="f.key" type="button" class="forum-cat forum-cat-filter" :class="{on:forumFilter===f.key}" @click="switchForumFilter(f.key)">
+                <span class="forum-catname">{{ f.label }}</span>
+                <b>{{ f.count }}</b>
+              </button>
+              <div class="forum-rail-foot">
+                <div class="forum-tip">输入 @ 可提及同事；帖子、评论和 @ 都会同步到消息中心。</div>
+              </div>
+            </aside>
+
+            <div class="forum-listpane">
+              <div class="forum-listhead">
+                <div class="forum-listtitle">
+                  <b>{{ (forumCategories.find(c=>c.key===forumCategory) || {}).label || '全部' }}</b>
+                  <span>{{ forumTotal }} 条</span>
+                </div>
+                <div class="forum-tools">
+                  <div class="forum-search">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+                    <input v-model="forumSearch" placeholder="搜索标题、正文、作者、关联工单" @input="scheduleForumSearch">
+                    <button v-if="forumSearch" type="button" title="清除搜索" @click="forumSearch=''; scheduleForumSearch()">×</button>
+                  </div>
+                  <select v-model="forumSort" class="forum-sort" @change="changeForumSort">
+                    <option value="latest">最新回复</option>
+                    <option value="new">最新发布</option>
+                    <option value="hot">最热</option>
+                  </select>
+                </div>
+              </div>
+              <div class="forum-scroll">
+                <button v-for="t in forumThreads" :key="t.id" type="button" class="forum-card" :class="{on: forumSelected && forumSelected.id===t.id, pinned: t.pinned}" @click="selectForumThread(t)">
+                  <div class="forum-card-top">
+                    <span v-if="t.pinned" class="forum-pin">置顶</span>
+                    <span class="forum-catbadge" :class="'forum-cat-'+t.category">{{ t.category_label }}</span>
+                    <span v-if="t.locked" class="forum-lock">已锁定</span>
+                    <span class="forum-time">{{ notifTime(t.last_reply_at || t.created_at) }}</span>
+                  </div>
+                  <div class="forum-card-title">{{ t.title }}</div>
+                  <div class="forum-card-excerpt">{{ t.excerpt || '（无正文摘要）' }}</div>
+                  <div class="forum-card-foot">
+                    <span class="forum-avatar">{{ dnInitial(t.author) }}</span>
+                    <span>{{ t.author_name || dn(t.author) }}</span>
+                    <span class="forum-sep">·</span>
+                    <span>{{ t.reply_count }} 回复</span>
+                    <span class="grow"></span>
+                    <span v-for="tk in (t.tickets || []).slice(0, 2)" :key="tk.id" class="forum-ticket-chip" @click.stop="openForumTicket(tk)">#T-{{ String(tk.id).padStart(3,'0') }} {{ tk.label }}</span>
+                    <span v-if="t.ticket_count > 2" class="forum-ticket-more">+{{ t.ticket_count - 2 }}</span>
+                  </div>
+                </button>
+                <div v-if="!forumThreads.length" class="forum-empty">{{ forumLoading ? '正在加载帖子…' : '还没有帖子，点右上角「发布新帖」开始讨论。' }}</div>
+              </div>
+              <div class="forum-pager">
+                <button type="button" :disabled="forumPage<=1 || forumLoading" @click="loadForumThreads(forumPage-1)">‹ 上一页</button>
+                <span>第 {{ forumPage }} / {{ forumPageCount }} 页</span>
+                <button type="button" :disabled="forumPage>=forumPageCount || forumLoading" @click="loadForumThreads(forumPage+1)">下一页 ›</button>
+              </div>
+            </div>
+
+            <aside class="forum-detail">
+              <template v-if="forumSelected">
+                <div class="forum-detail-head">
+                  <div class="forum-detail-badges">
+                    <span v-if="forumSelected.pinned" class="forum-pin">置顶</span>
+                    <span class="forum-catbadge" :class="'forum-cat-'+forumSelected.category">{{ forumSelected.category_label }}</span>
+                    <span v-if="forumSelected.locked" class="forum-lock">已锁定</span>
+                  </div>
+                  <div class="forum-admin-actions" v-if="forumSelected.can_manage">
+                    <button type="button" class="forum-adminbtn" @click="toggleForumPin(forumSelected)">{{ forumSelected.pinned ? '取消置顶' : '置顶' }}</button>
+                    <button type="button" class="forum-adminbtn" @click="toggleForumLock(forumSelected)">{{ forumSelected.locked ? '解锁' : '锁定' }}</button>
+                    <button type="button" class="forum-adminbtn danger" @click="deleteForumThread(forumSelected)">删除</button>
+                  </div>
+                  <button type="button" class="mc-x" title="关闭详情" @click="forumSelected=null; closeForumMention()">×</button>
+                </div>
+                <h3 class="forum-title">{{ forumSelected.title }}</h3>
+                <div class="forum-meta">
+                  <span class="forum-avatar">{{ dnInitial(forumSelected.author) }}</span>
+                  <span class="forum-author">{{ forumSelected.author_name || dn(forumSelected.author) }}</span>
+                  <span class="forum-sep">·</span>
+                  <time>{{ timeText(forumSelected.created_at) }}</time>
+                </div>
+                <div class="forum-body">
+                  <template v-for="(p, i) in forumMentionParts(forumSelected.body)" :key="i">
+                    <span v-if="p.kind==='mention'" class="forum-mention">{{ p.text }}</span>
+                    <template v-else>{{ p.text }}</template>
+                  </template>
+                </div>
+                <div v-if="(forumSelected.tickets || []).length" class="forum-linked">
+                  <div class="forum-linked-title">关联工单 <span>{{ forumSelected.tickets.length }}</span></div>
+                  <button v-for="tk in forumSelected.tickets" :key="tk.id" type="button" class="forum-linked-ticket" @click="openForumTicket(tk)">
+                    <span class="forum-linked-main"><b>#T-{{ String(tk.id).padStart(3,'0') }} · {{ tk.label }}</b><small>{{ tk.project_name }} · {{ tk.template_name }}</small></span>
+                    <span class="forum-linked-status">{{ tk.status_label }}</span>
+                    <span class="forum-linked-go">查看 ›</span>
+                  </button>
+                </div>
+                <div class="forum-replies-head">评论 <span>{{ forumSelected.reply_count || (forumSelected.replies || []).length }}</span></div>
+                <div class="forum-replies">
+                  <div v-for="r in (forumSelected.replies || [])" :key="r.id" class="forum-reply">
+                    <div class="forum-reply-avatar">{{ dnInitial(r.author) }}</div>
+                    <div class="forum-reply-main">
+                      <div class="forum-reply-meta"><b>{{ r.author_name || dn(r.author) }}</b><time>{{ timeText(r.created_at) }}</time></div>
+                      <div class="forum-reply-body">
+                        <template v-for="(p, i) in forumMentionParts(r.body)" :key="i">
+                          <span v-if="p.kind==='mention'" class="forum-mention">{{ p.text }}</span>
+                          <template v-else>{{ p.text }}</template>
+                        </template>
+                      </div>
+                    </div>
+                  </div>
+                  <div v-if="!(forumSelected.replies || []).length" class="forum-empty forum-empty-small">还没有评论，来说两句。</div>
+                </div>
+                <div class="forum-replybox">
+                  <div v-if="forumSelected.locked" class="forum-locked-note">该帖子已锁定，管理员解锁后才能回复。</div>
+                  <template v-else>
+                    <div class="forum-editor-wrap">
+                      <textarea ref="forumReplyBody" v-model="forumReplyBody" class="forum-textarea" maxlength="10000" placeholder="写评论… 输入 @ 可提及同事" @input="onForumBodyInput('reply', $event)" @blur="scheduleForumMentionClose"></textarea>
+                      <div v-if="forumMention.open && forumMention.target==='reply'" class="forum-mention-pop" @mousedown.prevent>
+                        <div class="forum-mention-head">提及同事</div>
+                        <button v-for="u in forumMention.results" :key="u.username" type="button" @mousedown.prevent="pickForumMention(u)">
+                          <b>{{ u.display_name || u.username }}</b><small>@{{ u.username }}</small>
+                        </button>
+                        <div v-if="!forumMention.results.length" class="forum-mention-empty">没有匹配的同事</div>
+                      </div>
+                    </div>
+                    <div class="forum-reply-actions">
+                      <span>输入 @ 提及同事</span>
+                      <button type="button" class="btn primary small" :disabled="forumReplySubmitting" @click="submitForumReply">{{ forumReplySubmitting ? '发送中…' : '发表评论' }}</button>
+                    </div>
+                  </template>
+                </div>
+              </template>
+              <div v-else class="forum-detailempty">
+                <b>{{ forumDetailLoading ? '正在读取帖子…' : '选择一篇帖子' }}</b>
+                <small>查看正文、评论与关联工单</small>
+              </div>
+            </aside>
+          </div>
+        </section>
+
         
 
                 <section v-if="view==='templates'" class="screen on">
@@ -1219,7 +1387,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
         </section>
 
         <section v-if="view==='detail' && detail" class="screen on">
-          <div class="crumbs"><button class="linkbtn muted" @click="backToList">{{ detailFrom==='todos' ? '← 返回待办' : '← 工单列表' }}</button><span>/</span><span>{{ currentProject?.name }}</span><span>/</span><b>#T-{{ String(detail.id).padStart(3,'0') }}</b></div>
+          <div class="crumbs"><button class="linkbtn muted" @click="backToList">{{ detailFrom==='todos' ? '← 返回待办' : (detailFrom==='forum' ? '← 返回论坛' : '← 工单列表') }}</button><span>/</span><span>{{ currentProject?.name }}</span><span>/</span><b>#T-{{ String(detail.id).padStart(3,'0') }}</b></div>
           <div class="pagehead" id="detail-overview">
             <div class="detail-head-main">
               <div class="detail-titleline">
@@ -1254,7 +1422,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
               </div>
               <div class="psub">模板 <b>{{ detail.template_name }}</b><template v-if="ticketSummary(detail)"> · {{ ticketSummary(detail) }}</template> · 创建于 {{ timeText(detail.created_at) }}</div>
             </div>
-            <div class="phead-r"><button class="btn ghost" @click="backToList"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="width:13px;height:13px"><path d="M15 18l-6-6 6-6"/></svg>返回列表</button><button v-if="canWriteProject" class="btn ghost" @click="openEdit(detail)">编辑工单字段</button><button v-if="canWriteProject" class="btn primary" @click="openUpdate(detail)">更新资料包</button><button v-if="canWriteProject" class="btn ghost del-btn" @click="deleteTicket(detail)">删除工单</button></div>
+            <div class="phead-r"><button class="btn ghost" @click="backToList"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="width:13px;height:13px"><path d="M15 18l-6-6 6-6"/></svg>{{ detailFrom==='forum' ? '返回论坛' : '返回列表' }}</button><button v-if="canWriteProject" class="btn ghost" @click="openEdit(detail)">编辑工单字段</button><button v-if="canWriteProject" class="btn primary" @click="openUpdate(detail)">更新资料包</button><button v-if="canWriteProject" class="btn ghost del-btn" @click="deleteTicket(detail)">删除工单</button></div>
           </div>
           <div class="flowbar glass" :class="'flow-'+flowStage(detail).tone">
             <span class="flowicon">
@@ -2435,6 +2603,124 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
       <div class="preview-foot"><span>按 Esc 关闭</span><span class="grow"></span><span>{{ fmtSize(preview.size) }}</span></div>
     </div>
   </div>
+  <div v-if="forumComposerOpen" class="forum-modal-mask" @click.self="closeForumComposer">
+    <div class="forum-composer glass" role="dialog" aria-modal="true" aria-label="发布新帖">
+      <div class="forum-modal-head">
+        <div><b>发布新帖</b><small>纯文本 · 支持 @ 提及同事与关联工单</small></div>
+        <button type="button" class="forum-modal-x" title="关闭" @click="closeForumComposer">×</button>
+      </div>
+      <div class="forum-form">
+        <div class="forum-form-row">
+          <select v-model="forumThreadCategory" class="forum-input forum-catselect">
+            <option value="discuss">讨论</option>
+            <option value="help">求助</option>
+            <option value="share">分享</option>
+            <option v-if="profile && profile.is_admin" value="announcement">公告</option>
+          </select>
+          <input v-model="forumThreadTitle" class="forum-input" maxlength="120" placeholder="标题（最多 120 字）">
+        </div>
+        <div class="forum-editor-wrap">
+          <textarea ref="forumThreadBody" v-model="forumThreadBody" class="forum-textarea forum-textarea-big" maxlength="20000" placeholder="正文… 输入 @ 可提及同事" @input="onForumBodyInput('thread', $event)" @blur="scheduleForumMentionClose"></textarea>
+          <div v-if="forumMention.open && forumMention.target==='thread'" class="forum-mention-pop" @mousedown.prevent>
+            <div class="forum-mention-head">提及同事</div>
+            <button v-for="u in forumMention.results" :key="u.username" type="button" @mousedown.prevent="pickForumMention(u)">
+              <b>{{ u.display_name || u.username }}</b><small>@{{ u.username }}</small>
+            </button>
+            <div v-if="!forumMention.results.length" class="forum-mention-empty">没有匹配的同事</div>
+          </div>
+        </div>
+        <div class="forum-linkline">
+          <button type="button" class="btn small ghost" @click="openForumTicketPicker">关联工单</button>
+          <span class="forum-linkhint">可选，最多 10 张；可按项目、模板、状态、指派人、工件名、工序筛选</span>
+        </div>
+        <div v-if="forumThreadTickets.length" class="forum-selected-tickets">
+          <span v-for="tk in forumThreadTickets" :key="tk.id" class="forum-selected-ticket">
+            #T-{{ String(tk.id).padStart(3,'0') }} {{ tk.label }}
+            <button type="button" title="移除" @click="removeForumThreadTicket(tk.id)">×</button>
+          </span>
+        </div>
+      </div>
+      <div class="forum-modal-foot">
+        <span>@ 提及与回复会进入消息中心</span>
+        <span class="grow"></span>
+        <button type="button" class="btn ghost" @click="closeForumComposer">取消</button>
+        <button type="button" class="btn primary" :disabled="forumPosting" @click="submitForumThread">{{ forumPosting ? '发布中…' : '发布帖子' }}</button>
+      </div>
+    </div>
+  </div>
+  <div v-if="forumTicketPicker.open" class="forum-modal-mask forum-picker-mask" @click.self="closeForumTicketPicker">
+    <div class="forum-picker glass" role="dialog" aria-modal="true" aria-label="关联工单">
+      <div class="forum-modal-head">
+        <div><b>关联工单</b><small>可多选，最多 10 张 · 仅显示你有权限查看的项目</small></div>
+        <button type="button" class="forum-modal-x" title="关闭" @click="closeForumTicketPicker">×</button>
+      </div>
+      <div class="forum-picker-filters">
+        <select v-model="forumTicketPicker.project_id" class="forum-input" @change="changeForumTicketProject">
+          <option value="">全部项目</option>
+          <option v-for="p in forumTicketOptions.projects" :key="p.id" :value="p.id">{{ p.name }}</option>
+        </select>
+        <input v-model="forumTicketPicker.q" class="forum-input forum-picker-q" placeholder="关键词 / #T-编号" @input="scheduleForumTicketSearch">
+        <select v-model="forumTicketPicker.template_id" class="forum-input" @change="changeForumTicketFilter">
+          <option value="">全部模板</option>
+          <option v-for="t in forumPickerTemplateOptions" :key="t.id + '-' + t.project_id" :value="t.id">{{ t.name }}</option>
+        </select>
+        <select v-model="forumTicketPicker.status" class="forum-input" @change="changeForumTicketFilter">
+          <option value="">全部状态</option>
+          <option value="rework">待修改</option>
+          <option value="rework_1">待修改 · 一级</option>
+          <option value="rework_2">待修改 · 二级</option>
+          <option value="rework_3">待修改 · 三级</option>
+          <option value="testing">待测试</option>
+          <option value="feedback">工艺已反馈</option>
+          <option value="done">已完成</option>
+        </select>
+        <select v-model="forumTicketPicker.assignee" class="forum-input" @change="changeForumTicketFilter">
+          <option value="">全部指派人</option>
+          <option value="me">我负责的</option>
+          <option value="unassigned">未指派</option>
+          <option v-for="m in forumPickerMemberOptions" :key="m.username" :value="m.username">{{ m.display_name || dn(m.username) }}</option>
+        </select>
+        <select v-model="forumTicketPicker.workpiece_type" class="forum-input" @change="changeForumTicketFilter">
+          <option value="">全部工件名</option>
+          <option v-for="w in forumTicketOptions.workpiece_types" :key="w" :value="w">{{ w }}</option>
+        </select>
+        <select v-model="forumTicketPicker.operation_id" class="forum-input" @change="changeForumTicketFilter">
+          <option value="">全部工序</option>
+          <option v-for="o in forumTicketOptions.operation_ids" :key="o" :value="o">{{ o }}</option>
+        </select>
+        <select v-model="forumTicketPicker.sort" class="forum-input" @change="changeForumTicketFilter">
+          <option value="recent">最近测试</option>
+          <option value="created">最新创建</option>
+          <option value="mine">我负责优先</option>
+        </select>
+      </div>
+      <div class="forum-picker-list">
+        <div v-if="forumTicketPicker.loading" class="forum-empty">正在检索工单…</div>
+        <div v-else-if="forumTicketPicker.error" class="forum-empty">{{ forumTicketPicker.error }}</div>
+        <template v-else>
+          <button v-for="tk in forumTicketPicker.items" :key="tk.id" type="button" class="forum-picker-row" :class="{on: isForumPickerSelected(tk.id)}" @click="toggleForumPickerTicket(tk)">
+            <span class="forum-picker-check">{{ isForumPickerSelected(tk.id) ? '✓' : '' }}</span>
+            <span class="forum-picker-main">
+              <b>#T-{{ String(tk.id).padStart(3,'0') }} · {{ tk.label }}</b>
+              <small>{{ tk.project_name }} · {{ tk.template_name }} · {{ tk.status_label }} · {{ tk.assignee ? dn(tk.assignee) : '未指派' }}</small>
+            </span>
+            <span class="forum-picker-date">{{ tk.last_tested_at ? timeText(tk.last_tested_at) : '未测试' }}</span>
+          </button>
+          <div v-if="!forumTicketPicker.items.length" class="forum-empty">没有匹配的工单</div>
+        </template>
+      </div>
+      <div class="forum-picker-foot">
+        <span>共 {{ forumTicketPicker.total }} 张 · 第 {{ forumTicketPicker.page }} / {{ forumTicketPageCount }} 页</span>
+        <div class="forum-picker-pager">
+          <button type="button" :disabled="forumTicketPicker.page <= 1 || forumTicketPicker.loading" @click="loadForumTickets(forumTicketPicker.page - 1)">‹</button>
+          <button type="button" :disabled="forumTicketPicker.page >= forumTicketPageCount || forumTicketPicker.loading" @click="loadForumTickets(forumTicketPicker.page + 1)">›</button>
+        </div>
+        <span class="grow"></span>
+        <button type="button" class="btn ghost" @click="closeForumTicketPicker">取消</button>
+        <button type="button" class="btn primary" @click="confirmForumTickets">确定关联（{{ forumPickerSelected.length }}）</button>
+      </div>
+    </div>
+  </div>
   <div v-if="lightboxUrl" class="lightbox" @click="lightboxUrl=''"><img :src="lightboxUrl" alt=""></div>
   <div v-if="toast" :key="toastSeq" class="toast" :class="{err: toastErr}" role="status">
     <span class="toast-ico"><svg v-if="!toastErr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12.5l4.2 4.2L19 7"/></svg><svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v5"/><path d="M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg></span>
@@ -2483,7 +2769,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/worklog.js?v=20261214w11"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-  <script src="/app.js?v=20261215c5"></script>
+  <script src="/app.js?v=20261215c6"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-lens.js?v=20261212ll18"></script>
 <script src="/liquid-components.js?v=20261212p3"></script>
