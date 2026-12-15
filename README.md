@@ -80,6 +80,9 @@ Office 文件首次预览时会转换为 PDF 并缓存到 `DATA_DIR/tmp/office-p
 | `SYSTEM_BACKUP_DIR` | `DATA_DIR` 的同级目录 `system-backups` | 全系统快照目录 |
 | `UPLOAD_REQUEST_TIMEOUT_MS` | `0` | 上传请求超时毫秒数；`0` 表示不限制，适合超大文件 |
 | `SOFFICE_BIN` | `soffice` | LibreOffice 可执行文件路径 |
+| `SESSION_TTL_DAYS` | `7` | 登录会话有效期（天）；超期后需重新登录 |
+| `ZIP_MAX_ENTRIES` | `5000` | 任务包解压最多文件数，防止 zip 炸弹 |
+| `ZIP_MAX_UNCOMPRESSED_BYTES` | `2147483648` | 任务包解压后总大小上限（字节） |
 
 HTTPS 证书文件名为 `server.key` 和 `server.crt`。也支持通过 `/workbench-ca.crt` 提供内网根证书下载，具体按部署环境配置。
 
@@ -144,6 +147,7 @@ Excel 用于查看和归档，不作为数据库恢复格式；恢复请使用 S
 - 文件柜支持图片、视频、音频、PDF 预览；Word / Excel / PPT / ODF / RTF / CSV 等 Office 格式通过 LibreOffice 转为 PDF 预览，转换结果按文件版本缓存。
 - 通知通过 SSE 实时推送，断线时保留轮询兜底。
 - 文件柜权限独立于项目权限，由管理员单独分配。
+- 工单附件、项目日志、个人日志的媒体文件同样受权限控制：需要登录，并按项目成员 / 日志作者或分享关系校验。
 
 ## 仓库说明
 

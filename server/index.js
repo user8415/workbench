@@ -24,6 +24,7 @@ const BACKUP_DIR = path.join(DATA_DIR, 'backups');
 const SYSTEM_BACKUP_DIR = path.resolve(process.env.SYSTEM_BACKUP_DIR || path.join(path.dirname(DATA_DIR), 'system-backups'));
 const SYSTEM_BACKUP_KEEP_DAYS = Math.max(1, Number(process.env.SYSTEM_BACKUP_KEEP_DAYS || 3));
 const HEALTH_DISK_PCT = Math.max(50, Math.min(99, Number(process.env.HEALTH_DISK_PCT || 80)));
+const SESSION_TTL_DAYS = Math.max(1, Number(process.env.SESSION_TTL_DAYS || 7));
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -232,6 +233,37 @@ try { db.exec("ALTER TABLE sessions ADD COLUMN gogs_cookie TEXT DEFAULT ''"); } 
 try { db.exec('ALTER TABLE sessions ADD COLUMN gogs_admin INTEGER DEFAULT 0'); } catch {}
 try { db.exec('ALTER TABLE projects ADD COLUMN enabled INTEGER DEFAULT 1'); } catch {}
 db.exec('UPDATE projects SET enabled = 1 WHERE enabled IS NULL');
+
+// 会话令牌只存 SHA-256 散列：数据库泄露时不能直接拿来冒用登录态。
+function hashSessionToken(raw) {
+  return crypto.createHash('sha256').update(String(raw || '')).digest('hex');
+}
+function sessionCutoff(now = Date.now()) {
+  return new Date(now - SESSION_TTL_DAYS * 86400000).toISOString();
+}
+function sessionByRawToken(raw) {
+  if (!raw) return null;
+  return db.prepare('SELECT * FROM sessions WHERE token = ? AND created_at > ?').get(hashSessionToken(raw), sessionCutoff());
+}
+// 启动时把历史明文令牌就地迁移为散列，已有登录态保持有效。
+try {
+  let migrated = 0;
+  for (const row of db.prepare('SELECT token FROM sessions').all()) {
+    const token = String(row.token || '');
+    if (!token || /^[0-9a-f]{64}$/.test(token)) continue;
+    const hashed = hashSessionToken(token);
+    try {
+      db.prepare('UPDATE sessions SET token = ? WHERE token = ?').run(hashed, token);
+      migrated += 1;
+    } catch {
+      try { db.prepare('DELETE FROM sessions WHERE token = ?').run(token); } catch {}
+    }
+  }
+  if (migrated) console.log('[session] migrated plaintext tokens:', migrated);
+} catch (e) {
+  console.error('[session] token migration failed:', e.message);
+}
+
 for (const col of ['file_access', 'file_download', 'file_upload', 'file_delete', 'can_manage_templates']) {
   try { db.exec('ALTER TABLE project_members ADD COLUMN ' + col + ' INTEGER'); } catch {}
 }
@@ -513,7 +545,20 @@ function runRsync(src, dest, linkDest) {
     const child = spawn('rsync', args, { stdio: ['ignore', 'ignore', 'pipe'] });
     let err = '';
     child.stderr.on('data', (d) => { err += d.toString(); });
-    child.on('error', reject);
+    child.on('error', (e) => {
+      if (e && e.code === 'ENOENT') {
+        // Windows/精简环境没有 rsync：退化为完整复制，至少保证备份能完成
+        try {
+          fs.cpSync(src, dest, { recursive: true });
+          console.warn('[system-backup] rsync 不可用，已退化为完整复制:', src);
+          resolve({ ok: true, fallback: 'fs.cp' });
+        } catch (e2) {
+          reject(e2);
+        }
+        return;
+      }
+      reject(e);
+    });
     child.on('close', (code) => code === 0 ? resolve({ ok: true }) : reject(new Error('rsync ' + code + ': ' + err.slice(-400))));
   });
 }
@@ -533,6 +578,15 @@ async function createSystemBackup(reason = 'manual', nameOverride = '') {
     const dbFile = path.join(dir, 'database', 'workbench.sqlite');
     db.exec("VACUUM INTO '" + dbFile.replace(/'/g, "''") + "'");
     try { fs.chmodSync(dbFile, 0o600); } catch {}
+    try {
+      const snap = new DatabaseSync(dbFile);
+      const check = snap.prepare('PRAGMA quick_check').get();
+      snap.close();
+      const checkValue = check ? String(Object.values(check)[0] || '') : '';
+      if (checkValue !== 'ok') throw new Error('数据库快照完整性校验失败：' + checkValue);
+    } catch (e) {
+      throw new Error('数据库快照校验失败：' + e.message);
+    }
     const prev = listSystemBackups()[0] || null;
     await runRsync(path.join(DATA_DIR, 'tickets'), path.join(dir, 'files', 'tickets'), prev ? path.join(prev.dir, 'files', 'tickets') : '');
     await runRsync(path.join(DATA_DIR, 'cabinet', 'shared'), path.join(dir, 'files', 'cabinet', 'shared'), prev ? path.join(prev.dir, 'files', 'cabinet', 'shared') : '');
@@ -904,6 +958,24 @@ db.exec("UPDATE project_members SET file_access=COALESCE(file_access,1), file_do
 })();
 
 const app = express();
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  next();
+});
+// 同源校验：带 Origin 的非 GET 请求必须来自本站，作为 SameSite=Lax 之外的补充防护。
+app.use((req, res, next) => {
+  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return next();
+  const origin = req.headers.origin;
+  if (!origin) return next();
+  try {
+    if (new URL(origin).host === req.headers.host) return next();
+  } catch {}
+  return res.status(403).json({ error: '跨站请求被拒绝' });
+});
 const jsonParser = express.json({ limit: '2mb' });
 app.use((req, res, next) => {
   // PUT routes are raw file streams; never parse uploaded JSON files as request JSON.
@@ -922,7 +994,7 @@ function parseCookies(req) {
 
 function requireAuth(req, res, next) {
   const token = parseCookies(req).wb_session;
-  const row = token ? db.prepare('SELECT username FROM sessions WHERE token = ?').get(token) : null;
+  const row = sessionByRawToken(token);
   if (!row) return res.status(401).json({ error: '未登录' });
   req.user = row.username;
   next();
@@ -934,7 +1006,7 @@ const ADMIN_USER = process.env.ADMIN_USER || 'zxf';
 function isAdmin(user) { return user === ADMIN_USER; }
 function sessionFor(req) {
   const token = parseCookies(req).wb_session;
-  return token ? db.prepare('SELECT * FROM sessions WHERE token = ?').get(token) : null;
+  return sessionByRawToken(token);
 }
 function isAdminReq(req) {
   const sess = sessionFor(req);
@@ -1867,16 +1939,27 @@ function safeRel(rel) {
   return norm;
 }
 
+// 任务包解压上限：防止 zip 炸弹/超大包把服务器磁盘写满
+const ZIP_MAX_ENTRIES = Math.max(100, Number(process.env.ZIP_MAX_ENTRIES || 5000));
+const ZIP_MAX_UNCOMPRESSED_BYTES = Math.max(64 * 1024 * 1024, Number(process.env.ZIP_MAX_UNCOMPRESSED_BYTES || 2 * 1024 * 1024 * 1024));
+
 function extractZip(zipPath, destDir) {
   return new Promise((resolve, reject) => {
     yauzl.open(zipPath, { lazyEntries: true }, (err, zip) => {
       if (err) return reject(err);
       let failed = false;
+      let entries = 0;
+      let declaredBytes = 0;
+      let streamedBytes = 0;
       const fail = (e) => { if (failed) return; failed = true; try { zip.close(); } catch {} reject(e); };
       zip.on('error', fail);
       zip.on('end', () => { if (!failed) resolve(); });
       zip.on('entry', (entry) => {
         if (failed) return;
+        entries += 1;
+        if (entries > ZIP_MAX_ENTRIES) return fail(new Error('压缩包内文件数量超过上限（' + ZIP_MAX_ENTRIES + '）'));
+        declaredBytes += Math.max(0, Number(entry.uncompressedSize) || 0);
+        if (declaredBytes > ZIP_MAX_UNCOMPRESSED_BYTES) return fail(new Error('压缩包解压后大小超过上限'));
         const rel = safeRel(entry.fileName);
         if (!rel || /\/$/.test(entry.fileName)) { zip.readEntry(); return; }
         const out = path.join(destDir, rel);
@@ -1884,6 +1967,13 @@ function extractZip(zipPath, destDir) {
         zip.openReadStream(entry, (e2, stream) => {
           if (e2) return fail(e2);
           const ws = fs.createWriteStream(out);
+          stream.on('data', (chunk) => {
+            streamedBytes += chunk.length;
+            if (streamedBytes > ZIP_MAX_UNCOMPRESSED_BYTES) {
+              try { ws.destroy(); } catch {}
+              fail(new Error('压缩包解压后大小超过上限'));
+            }
+          });
           stream.on('error', fail);
           ws.on('error', fail);
           ws.on('close', () => { if (!failed) zip.readEntry(); });
@@ -1900,8 +1990,9 @@ async function saveRaw(req, dest) {
   await pipeline(req, fs.createWriteStream(dest));
 }
 
-function authCookie(token) {
-  return `wb_session=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`;
+function authCookie(token, req) {
+  const secure = req && (req.secure || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https') ? '; Secure' : '';
+  return `wb_session=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax${secure}; Max-Age=${SESSION_TTL_DAYS * 86400}`;
 }
 
 function mergeSetCookie(...lists) {
@@ -1961,12 +2052,59 @@ async function normalizeSessionUsernames() {
   }
 }
 
+// ---- 登录失败限流：同一 IP + 用户名 10 分钟内失败 8 次后锁定 5 分钟 ----
+const LOGIN_FAIL_WINDOW_MS = 10 * 60 * 1000;
+const LOGIN_FAIL_LIMIT = 8;
+const LOGIN_LOCK_MS = 5 * 60 * 1000;
+const loginFails = new Map();
+function loginThrottleKey(req, username) {
+  const ip = String(req.ip || req.socket?.remoteAddress || '').replace(/^::ffff:/, '');
+  return ip + '|' + String(username || '').toLowerCase();
+}
+function loginLockRemaining(key) {
+  const rec = loginFails.get(key);
+  if (!rec) return 0;
+  const now = Date.now();
+  if (rec.lockedUntil && rec.lockedUntil > now) return rec.lockedUntil - now;
+  if (now - rec.firstAt > LOGIN_FAIL_WINDOW_MS) loginFails.delete(key);
+  return 0;
+}
+function recordLoginFailure(key) {
+  const now = Date.now();
+  if (loginFails.size > 5000) {
+    for (const [k, v] of loginFails) if (now - v.firstAt > LOGIN_FAIL_WINDOW_MS) loginFails.delete(k);
+  }
+  const rec = loginFails.get(key);
+  if (!rec || now - rec.firstAt > LOGIN_FAIL_WINDOW_MS) {
+    loginFails.set(key, { firstAt: now, fails: 1, lockedUntil: 0 });
+    return 0;
+  }
+  rec.fails += 1;
+  if (rec.fails >= LOGIN_FAIL_LIMIT) rec.lockedUntil = now + LOGIN_LOCK_MS;
+  return rec.lockedUntil;
+}
+function clearLoginFailures(key) { loginFails.delete(key); }
+
 app.post('/api/login', async (req, res) => {
   const { username, password } = req.body || {};
   if (!username || !password) return res.status(400).json({ error: '请输入用户名和密码' });
+  const throttleKey = loginThrottleKey(req, username);
+  const wait = loginLockRemaining(throttleKey);
+  if (wait > 0) {
+    res.setHeader('Retry-After', String(Math.ceil(wait / 1000)));
+    return res.status(429).json({ error: '登录失败次数过多，请 ' + Math.max(1, Math.ceil(wait / 60000)) + ' 分钟后再试' });
+  }
   try {
     const result = await gogsLogin(String(username), String(password));
-    if (!result.ok) return res.status(401).json({ error: 'Gogs 用户名或密码错误' });
+    if (!result.ok) {
+      const lockedUntil = recordLoginFailure(throttleKey);
+      if (lockedUntil) {
+        res.setHeader('Retry-After', String(Math.ceil(LOGIN_LOCK_MS / 1000)));
+        return res.status(429).json({ error: '登录失败次数过多，请 5 分钟后再试' });
+      }
+      return res.status(401).json({ error: 'Gogs 用户名或密码错误' });
+    }
+    clearLoginFailures(throttleKey);
     const canonicalName = (await gogsCanonicalUsername(result.cookie)) || String(username);
     const token = crypto.randomUUID() + crypto.randomUUID();
     let gogsAdmin = 0;
@@ -1974,8 +2112,8 @@ app.post('/api/login', async (req, res) => {
       const ar = await fetch(GOGS_URL + '/admin', { headers: { Cookie: result.cookie || '' }, redirect: 'manual' });
       gogsAdmin = ar.status === 200 ? 1 : 0;
     } catch {}
-    db.prepare('INSERT INTO sessions (token, username, created_at, gogs_cookie, gogs_admin) VALUES (?, ?, ?, ?, ?)').run(token, canonicalName, nowIso(), result.cookie || '', gogsAdmin);
-    res.setHeader('Set-Cookie', authCookie(token));
+    db.prepare('INSERT INTO sessions (token, username, created_at, gogs_cookie, gogs_admin) VALUES (?, ?, ?, ?, ?)').run(hashSessionToken(token), canonicalName, nowIso(), result.cookie || '', gogsAdmin);
+    res.setHeader('Set-Cookie', authCookie(token, req));
     res.json({ username: canonicalName });
   } catch (e) {
     console.error('[login]', e);
@@ -1985,8 +2123,9 @@ app.post('/api/login', async (req, res) => {
 
 app.post('/api/logout', (req, res) => {
   const token = parseCookies(req).wb_session;
-  if (token) db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
-  res.setHeader('Set-Cookie', 'wb_session=; Path=/; HttpOnly; Max-Age=0');
+  if (token) db.prepare('DELETE FROM sessions WHERE token = ?').run(hashSessionToken(token));
+  const secure = req.secure || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https' ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `wb_session=; Path=/; HttpOnly; SameSite=Lax${secure}; Max-Age=0`);
   res.json({ ok: true });
 });
 
@@ -2074,8 +2213,7 @@ app.post('/api/admin/display-names', (req, res) => {
 app.post('/api/me/password', async (req, res) => {
   const { old_password, new_password } = req.body || {};
   if (!old_password || !new_password) return res.status(400).json({ error: '请填写旧密码和新密码' });
-  const token = parseCookies(req).wb_session;
-  const sess = db.prepare('SELECT gogs_cookie FROM sessions WHERE token = ?').get(token);
+  const sess = sessionFor(req);
   if (!sess || !sess.gogs_cookie) return res.status(400).json({ error: '登录会话已失效，请退出后重新登录' });
   try {
     const page = await fetch(`${GOGS_URL}/user/settings/password`, { headers: { Cookie: sess.gogs_cookie }, redirect: 'manual' });
@@ -2858,11 +2996,11 @@ app.post('/api/admin/user-roles', (req, res) => {
 
 app.get('/api/admin/sessions', (req, res) => {
   if (!isAdminReq(req)) return deny(res);
-  const cur = parseCookies(req).wb_session || '';
-  const rows = db.prepare('SELECT token, username, created_at, gogs_admin FROM sessions ORDER BY created_at DESC LIMIT 200').all();
+  const cur = hashSessionToken(parseCookies(req).wb_session || '');
+  const rows = db.prepare('SELECT token, username, created_at, gogs_admin FROM sessions WHERE created_at > ? ORDER BY created_at DESC LIMIT 200').all(sessionCutoff());
   res.json({
     items: rows.map((r) => ({
-      token: r.token,
+      id: r.token,
       masked: String(r.token).slice(0, 6) + '…' + String(r.token).slice(-4),
       username: r.username,
       created_at: r.created_at,
@@ -2874,11 +3012,12 @@ app.get('/api/admin/sessions', (req, res) => {
 
 app.post('/api/admin/sessions/revoke', (req, res) => {
   if (!isAdminReq(req)) return deny(res);
-  const token = String(req.body?.token || '');
-  if (!token) return res.status(400).json({ error: '缺少会话标识' });
-  const row = db.prepare('SELECT username FROM sessions WHERE token = ?').get(token);
+  const raw = String(req.body?.id || req.body?.token || '');
+  if (!raw) return res.status(400).json({ error: '缺少会话标识' });
+  const tokenHash = /^[0-9a-f]{64}$/.test(raw) ? raw : hashSessionToken(raw);
+  const row = db.prepare('SELECT username FROM sessions WHERE token = ?').get(tokenHash);
   if (!row) return res.status(404).json({ error: '会话不存在或已退出' });
-  db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+  db.prepare('DELETE FROM sessions WHERE token = ?').run(tokenHash);
   pushUserEvent(row.username, 'force-logout', {});
   auditLog(req, 'session.revoke', { filePath: row.username, detail: '强制下线 ' + row.username });
   res.json({ ok: true, username: row.username });
@@ -5188,6 +5327,50 @@ app.get('/workbench-ca.crt', (req, res) => {
   res.download(file, 'workbench-ca.crt');
 });
 
+// ---- /media 访问控制：先要求登录，再按资源归属校验 ----
+// 工单附件按项目成员校验；项目日志按项目成员校验；个人日志按作者/被分享校验；公告图片全员可读。
+function mediaRelPath(req) {
+  let rel = '';
+  try { rel = decodeURIComponent(String(req.path || '')); } catch { return ''; }
+  rel = rel.replace(/^\/+/, '');
+  if (!rel || rel.includes('\\') || rel.split('/').some((part) => part === '..' || part === '')) return '';
+  return rel;
+}
+function mediaAccessAllowed(req) {
+  const rel = mediaRelPath(req);
+  if (!rel) return false;
+  const seg = rel.split('/');
+  const user = req.user;
+  if (seg[0] === 'tickets') {
+    const ticketId = Number(seg[1]);
+    if (!Number.isInteger(ticketId) || ticketId <= 0) return false;
+    const row = db.prepare('SELECT project_id FROM tickets WHERE id = ?').get(ticketId);
+    if (!row) return false;
+    if (!isAdminReq(req) && !projectActive(row.project_id)) return false;
+    return canRead(row.project_id, user);
+  }
+  if (seg[0] === 'worklogs') {
+    const projectId = Number(seg[1]);
+    if (!Number.isInteger(projectId) || projectId <= 0) return false;
+    if (!isAdminReq(req) && !projectActive(projectId)) return false;
+    return canRead(projectId, user);
+  }
+  if (seg[0] === 'journal') {
+    const entryId = Number(seg[1]);
+    if (!Number.isInteger(entryId) || entryId <= 0) return false;
+    const row = journalLoad(entryId);
+    if (!row) return false;
+    if (row.username === user) return true;
+    return !row.deleted_at && journalCanRead(row, user);
+  }
+  if (seg[0] === 'announcements') return true;
+  return false;
+}
+app.use('/media', requireAuth, (req, res, next) => {
+  if (!mediaAccessAllowed(req)) return res.status(403).json({ error: '没有权限访问该文件' });
+  next();
+});
+
 app.use('/media/tickets', express.static(path.join(DATA_DIR, 'tickets'), { fallthrough: false }));
 app.use('/media/announcements', express.static(path.join(DATA_DIR, 'announcements'), { fallthrough: false }));
 app.use('/media/journal', express.static(path.join(DATA_DIR, 'journal'), { fallthrough: false }));
@@ -5278,7 +5461,6 @@ function slaScan() {
 // ---------- 数据保留策略 ----------
 const MESSAGE_RETENTION_DAYS = Math.max(30, Number(process.env.MESSAGE_RETENTION_DAYS || 180));
 const AUDIT_RETENTION_DAYS = Math.max(90, Number(process.env.AUDIT_RETENTION_DAYS || 365));
-const SESSION_RETENTION_DAYS = Math.max(14, Number(process.env.SESSION_RETENTION_DAYS || 90));
 const UNREAD_RETENTION_DAYS = Math.max(60, Number(process.env.UNREAD_RETENTION_DAYS || 365));
 function pruneOldData() {
   try {
@@ -5289,7 +5471,7 @@ function pruneOldData() {
     const r2b = db.prepare('DELETE FROM messages WHERE read_at IS NULL AND created_at < ?').run(cut(UNREAD_RETENTION_DAYS));
     const r3 = db.prepare("DELETE FROM file_access_requests WHERE status != 'pending' AND COALESCE(handled_at, created_at) < ?").run(cut(MESSAGE_RETENTION_DAYS));
     const r4 = db.prepare('DELETE FROM audit_logs WHERE ts < ?').run(cut(AUDIT_RETENTION_DAYS));
-    const r5 = db.prepare('DELETE FROM sessions WHERE created_at < ?').run(cut(SESSION_RETENTION_DAYS));
+    const r5 = db.prepare('DELETE FROM sessions WHERE created_at < ?').run(cut(SESSION_TTL_DAYS));
     let journalPurged = 0;
     try {
       const oldRows = db.prepare('SELECT id FROM journal_entries WHERE deleted_at IS NOT NULL AND deleted_at < ?').all(cut(JOURNAL_RETENTION_DAYS));

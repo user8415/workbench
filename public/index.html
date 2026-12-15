@@ -1645,7 +1645,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                 </div>
                 <div class="admin-sessions-scroll">
                 <table class="minitable stattable"><thead><tr><th>用户</th><th>登录时间</th><th>身份</th><th></th></tr></thead><tbody>
-                  <tr v-for="s in visibleAdminSessions" :key="s.token">
+                  <tr v-for="s in visibleAdminSessions" :key="s.id">
                     <td><b>{{ dn(s.username) }}</b> <span class="muted mono" style="font-size:9px">{{ s.masked }}</span></td>
                     <td>{{ timeText(s.created_at) }}</td>
                     <td><span v-if="s.gogs_admin" class="rolebadge">管理员</span><span v-if="s.current" class="rolebadge" style="color:#7dd3fc">当前会话</span></td>
@@ -2405,7 +2405,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/worklog.js?v=20261214w11"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261214z104"></script>
+<script src="/app.js?v=20261215s1"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-lens.js?v=20261212ll18"></script>
 <script src="/liquid-components.js?v=20261212p3"></script>

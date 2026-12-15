@@ -5117,7 +5117,7 @@ const app = createApp({
       if (!(await this.confirmDialog('强制下线', '让「' + this.dn(s.username) + '」的这个登录会话立即失效？', { danger: true, okText: '强制下线' }))) return;
       try {
         await this.api('/api/admin/sessions/revoke', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: s.token }),
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: s.id }),
         });
         await this.loadSessions();
         this.toastMsg('已强制下线 ' + this.dn(s.username));

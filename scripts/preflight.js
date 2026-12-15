@@ -30,6 +30,7 @@ const JS_FILES = [
   'public/liquid-tabs.js',
   'public/liquid-orb.js',
   'public/sw.js',
+  'scripts/smoke-security.js',
 ];
 const DUP_BLOCK_FILES = ['public/app.js', 'public/worklog.js'];
 const OPTION_BLOCKS = ['computed', 'methods', 'watch'];
