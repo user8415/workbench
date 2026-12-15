@@ -1873,3 +1873,60 @@ html.light .pgx-map-foot{border-color:rgba(13,34,51,.06);color:#71889a}
 html.light .pgx-map-foot input{background:#f8fbfd!important;border-color:rgba(13,34,51,.12)!important;color:#173f58!important}
 html.light .pgx-map-foot input:focus{border-color:rgba(0,122,255,.62)!important;box-shadow:0 0 0 3px rgba(0,122,255,.14)!important}
 html.light .pgx-map-foot button{background:#007aff;color:#fff}
+
+/* ===== 项目汇总页 · 可读性重排（放大字号 / 拉开层级） ===== */
+/* 顶部项目说明与页签 */
+.tc-project-sub{font-size:11px;line-height:1.4}
+.tc-project-sub .mono{font-size:11px}
+.projecttabs button{height:27px;padding:0 12px;font-size:11px}
+
+.summary-screen{gap:18px;padding:4px 4px 20px}
+.summary-screen .stats{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:4px}
+.summary-screen .stat{padding:18px 20px;border-radius:20px}
+.summary-screen .stat .k{font-size:13px;font-weight:650;letter-spacing:.35px}
+.summary-screen .stat .v{font-size:34px;margin-top:7px;line-height:1.05}
+.summary-screen .stat .v span{font-size:15px!important}
+.summary-screen .stat .d{font-size:12.5px;line-height:1.5;margin-top:6px}
+
+/* 阶段流 */
+.summary-screen .stageflow{gap:12px}
+.summary-screen .stage-card{min-width:210px;padding:18px 20px;border-radius:18px;gap:6px}
+.summary-screen .stage-head{font-size:14px;gap:9px}
+.summary-screen .stage-head b{font-size:14.5px}
+.summary-screen .stage-n{font-size:12.5px}
+.summary-screen .stage-dot{width:10px;height:10px}
+.summary-screen .stage-big{font-size:36px}
+.summary-screen .stage-big small{font-size:14px}
+.summary-screen .stage-sub{font-size:12.5px}
+.summary-screen .stage-arrow svg{width:20px;height:20px}
+.summary-screen .stage-alert{padding:0 20px;border-radius:18px}
+.summary-screen .stage-alert b{font-size:32px}
+.summary-screen .stage-alert span{font-size:12.5px;line-height:1.55}
+
+/* 下层看板 */
+.summary-screen .summary-grid{gap:16px}
+.summary-screen .summary-grid .panel{padding:18px 20px}
+.summary-screen .summary-grid .shead{margin-bottom:14px;gap:10px}
+.summary-screen .summary-grid .shead h3{font-size:15px}
+.summary-screen .summary-grid .shead .hint{font-size:11.5px;gap:6px}
+.summary-screen .summary-grid .shead .hint i{width:9px;height:9px}
+.summary-screen .donutwrap{gap:20px}
+.summary-screen .donut{width:150px;height:150px}
+.summary-screen .donutlegend{font-size:12px;gap:8px}
+.summary-screen .donutlegend i{width:9px;height:9px}
+.summary-screen .trendsvg{height:180px}
+.summary-screen .trendlabel{font-size:10px}
+.summary-screen .trendval{font-size:9.5px}
+.summary-screen .hbar{font-size:12.5px;margin-bottom:10px;gap:10px}
+.summary-screen .hb-name{width:80px;flex:0 0 80px}
+.summary-screen .hb-track{height:9px}
+.summary-screen .hb-val{width:64px;flex:0 0 64px;font-size:11.5px}
+.summary-screen .minitable td,.summary-screen .minitable th{font-size:12px;line-height:1.45}
+.summary-screen .sumtable td,.summary-screen .sumtable th{padding:9px 10px}
+.summary-screen .sumtag{font-size:11px;padding:2px 9px}
+.summary-screen .rankrow{font-size:12.5px;padding:8px 0;gap:10px}
+.summary-screen .rankmark{font-size:10.5px;min-width:38px;padding:2px 8px}
+.summary-screen .rk-meta{font-size:11.5px}
+.summary-screen .rk-val{font-size:12.5px}
+.summary-screen .summary-grid .empty{font-size:12.5px}
+@media(max-width:1180px){.summary-screen .stats{grid-template-columns:1fr 1fr}}

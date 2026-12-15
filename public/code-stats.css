@@ -369,3 +369,177 @@ html.light .cstats-exclude{background:#fff!important;border-color:rgba(13,34,51,
 html.light .cstats-exclude::placeholder{color:#9ab0c0!important}
 html.light .cstats-exclude:focus{border-color:rgba(0,122,255,.62)!important;box-shadow:0 0 0 3px rgba(0,122,255,.14)!important}
 html.light .cstats-exclear{background:#fff1f2;color:#be123c}
+
+/* ===== 代码贡献 · 可读性重排（字号整体放大一档） ===== */
+.cstats-panel{border-radius:18px}
+.cstats-head{padding:16px 20px 14px;gap:14px}
+.cstats-title{gap:3px}
+.cstats-title b{font-size:16px}
+.cstats-title span{font-size:11.5px;line-height:1.4}
+.cstats-seg{padding:3px;border-radius:11px}
+.cstats-seg button{height:30px;padding:0 11px;border-radius:8px;font-size:11.5px}
+.cstats-sync{font-size:11px;gap:9px}
+.cstats-refresh{width:30px;height:30px;border-radius:8px}
+.cstats-refresh svg{width:14px;height:14px}
+.cstats-empty{padding:40px 20px;font-size:12.5px}
+.cstats-empty.small{padding:18px;font-size:12px}
+
+.cstats-filterbar{padding:12px 20px 0;gap:10px;row-gap:8px}
+.cstats-flabel{font-size:11.5px}
+.cstats-extselect.uiselect{width:158px;flex:0 0 158px}
+.cstats-vline{height:20px}
+.cstats-filebtn{height:32px;padding:0 11px;border-radius:9px;font-size:11.5px;max-width:320px}
+.cstats-filebtn svg{width:13px;height:13px;flex:0 0 13px}
+.cstats-fileclear{width:22px;height:22px;flex:0 0 22px;font-size:13px}
+.cstats-filterhint{font-size:10.5px}
+.cstats-datewrap{flex:0 0 150px;min-width:140px}
+.cstats-date{height:32px!important;font-size:12px!important;padding:0 24px 0 9px!important;border-radius:9px!important}
+.cstats-dateclear{width:20px;height:20px;font-size:13px;right:3px}
+
+.cstats-whitelist{padding:9px 20px 0;gap:8px}
+.cstats-wlchip{height:28px;max-width:320px;padding:0 5px 0 9px;border-radius:9px;font-size:10.5px;gap:6px}
+.cstats-wlchip small{font-size:9px;max-width:150px}
+.cstats-wlchip button{width:18px;height:18px;flex:0 0 18px;font-size:12px}
+.cstats-wladd{height:28px;padding:0 11px;border-radius:9px;font-size:10.5px}
+.cstats-wlnote{font-size:10.5px}
+
+.cstats-kpis{gap:12px;padding:14px 20px 0}
+.cstats-kpi{padding:13px 16px;border-radius:13px}
+.cstats-kpi .k{font-size:11.5px;gap:6px}
+.cstats-kpi .k em{font-size:10px}
+.cstats-kpi .v{font-size:26px;margin-top:5px}
+.cstats-kpi .v small{font-size:11px;margin-left:4px}
+.cstats-kpi .d{font-size:11.5px;line-height:1.5;margin-top:5px;gap:6px}
+.cstats-tag{height:20px;padding:0 7px;font-size:10px}
+
+.cstats-body{grid-template-columns:minmax(0,1fr) 330px;gap:16px;padding:16px 20px 0}
+.cstats-tablewrap{max-height:500px;border-radius:13px}
+.cstats-thead,.cstats-row{grid-template-columns:34px 190px 78px 208px 100px 108px 106px 68px minmax(150px,1fr);min-width:1040px;padding:0 14px}
+.cstats-thead{height:36px;font-size:10.5px}
+.cstats-row{min-height:64px}
+.cstats-rank{font-size:12px}
+.cstats-who{gap:10px}
+.cstats-av{width:32px;height:32px;flex:0 0 32px;font-size:12px}
+.cstats-who b{font-size:13px}
+.cstats-who small{font-size:10.5px;margin-top:2px}
+.cstats-num b{font-size:12.5px}
+.cstats-num .mini{width:50px;height:4px;margin-top:5px}
+.cstats-code .vals{gap:8px}
+.cstats-code .add{font-size:13px}
+.cstats-code .del{font-size:12px}
+.cstats-code .cbar{height:4px;margin-top:5px}
+.cstats-net{font-size:13px}
+.cstats-share b{font-size:12.5px}
+.cstats-share .sbar{width:74px;height:4px;margin-top:5px}
+.cstats-active b{font-size:12px}
+.cstats-active small{font-size:10px;margin-top:3px}
+.cstats-mods i{font-size:9.5px;padding:2px 6px;max-width:220px}
+.cstats-nomod{font-size:10.5px}
+
+.cstats-rail{gap:12px}
+.cstats-card{padding:14px 16px;border-radius:13px}
+.cstats-card h4{font-size:12.5px;margin-bottom:10px}
+.cstats-card h4 span{font-size:10px}
+.cstats-donutwrap{gap:14px}
+.cstats-donut{width:110px;height:110px;flex:0 0 110px}
+.cstats-donut::after{inset:17px}
+.cstats-donut .ctr b{font-size:16px}
+.cstats-donut .ctr small{font-size:9.5px}
+.cstats-legend{gap:6px}
+.cstats-legend span{font-size:11px}
+.cstats-legend i{width:7px;height:7px;flex:0 0 7px}
+.cstats-conc{margin-top:10px;padding-top:10px;gap:16px}
+.cstats-conc .k{font-size:10px}
+.cstats-conc .v{font-size:13px;margin-top:2px}
+.cstats-conc .bar{height:4px;margin-top:6px}
+.cstats-own{font-size:10.5px;gap:8px}
+.cstats-own i{width:7px;height:7px;flex:0 0 7px}
+.cstats-own button{font-size:10.5px}
+.cstats-commit{font-size:11px;padding:7px 0;gap:8px}
+.cstats-commit .sha{font-size:9.5px;padding:2px 5px}
+.cstats-commit .who{font-size:9.5px}
+
+.cstats-recentbar{margin:12px 20px 0;padding:11px 14px;gap:14px;border-radius:13px}
+.cstats-recenthead{flex:0 0 92px}
+.cstats-recenthead b{font-size:12px}
+.cstats-recenthead span{font-size:10px}
+.cstats-recentlist{gap:12px}
+.cstats-recentlist .cstats-commit .who{font-size:9.5px}
+
+.cstats-trend{margin:12px 20px 0;padding:13px 16px 10px;border-radius:13px}
+.cstats-trendhead{font-size:10.5px;gap:10px;margin-bottom:6px}
+.cstats-trendhead b{font-size:12.5px}
+.cstats-trendhead .lg{font-size:9.5px}
+.cstats-trendhead .lg i{width:7px;height:7px}
+.cstats-weeks{height:118px;gap:7px;padding:8px 4px 0}
+.cstats-wv{height:92px;gap:2px}
+.cstats-wv i{width:15px}
+.cstats-wcommit{font-size:9px;top:0}
+.cstats-wlab{font-size:9px;margin-top:3px}
+
+.cstats-daily{margin:12px 20px 0;border-radius:13px}
+.cstats-dailyhead{padding:11px 16px;font-size:11px;gap:10px}
+.cstats-dailyhead b{font-size:13px}
+.cstats-dailytable{max-height:300px}
+.cstats-dailyrow{grid-template-columns:150px 66px 92px 92px 92px 74px;min-height:38px;font-size:12px;padding:0 16px;gap:4px}
+.cstats-dailyrow.head{min-height:32px;font-size:10.5px}
+.cstats-dailyrow .net{font-size:12.5px}
+.cstats-dailyrow .auth{font-size:10px}
+
+.cstats-datefiles{margin:12px 20px 0;border-radius:13px}
+.cstats-filetable{max-height:360px}
+.cstats-filerow{grid-template-columns:minmax(0,1fr) 58px 82px 82px 82px 118px;min-height:44px;font-size:12px;padding:0 16px;gap:8px}
+.cstats-filerow.head{min-height:32px;font-size:10.5px}
+.cstats-filerow .file b{font-size:12.5px}
+.cstats-filerow .file small{font-size:9.5px}
+.cstats-filerow .net{font-size:12.5px}
+.cstats-filerow .wltag,.cstats-filerow .testtag{font-size:9px;line-height:18px;padding:0 7px}
+.cstats-foot{padding:12px 20px 14px;font-size:10.5px;gap:10px}
+
+.codefile-pop{padding:12px;border-radius:14px;max-height:min(520px,calc(100vh - 80px))}
+.codefile-search input{height:36px!important;font-size:12px!important}
+.codefile-scope{font-size:10.5px;padding:8px 2px 6px}
+.codefile-list{padding-top:6px}
+.codefile-item{padding:8px 9px;border-radius:8px;gap:2px}
+.codefile-item .p{font-size:12px}
+.codefile-item small{font-size:9.5px}
+.codefile-empty{padding:22px 8px;font-size:11.5px}
+.codefile-foot{font-size:9.5px;padding:8px 2px 0}
+
+@media(max-width:1180px){.cstats-body{grid-template-columns:1fr}.cstats-rail{grid-template-columns:1fr 1fr}}
+@media(max-width:1500px){.cstats-body{grid-template-columns:1fr}.cstats-rail{grid-template-columns:1fr 1fr}}
+@media(max-width:760px){
+  .cstats-head{padding:14px}
+  .cstats-filterbar,.cstats-whitelist{padding-left:14px;padding-right:14px}
+  .cstats-kpis{grid-template-columns:1fr 1fr;padding-left:14px;padding-right:14px}
+  .cstats-body{padding-left:14px;padding-right:14px}
+  .cstats-recentbar,.cstats-trend,.cstats-daily,.cstats-datefiles{margin-left:14px;margin-right:14px}
+  .cstats-dailyrow{grid-template-columns:110px 48px 72px 72px 72px 54px;font-size:10.5px}
+  .cstats-filerow{grid-template-columns:minmax(0,1fr) 44px 62px 62px 62px 86px;font-size:10.5px}
+}
+
+/* 二级信息再提一档，避免小字仍吃力 */
+.cstats-kpi .k{font-size:12px}
+.cstats-kpi .d{font-size:12px}
+.cstats-thead{font-size:11px}
+.cstats-who small{font-size:11px}
+.cstats-active small{font-size:10.5px}
+.cstats-mods i{font-size:10px}
+.cstats-nomod{font-size:11px}
+.cstats-card h4 span{font-size:10.5px}
+.cstats-legend span{font-size:11.5px}
+.cstats-own{font-size:11px}
+.cstats-commit{font-size:12px}
+.cstats-commit .sha{font-size:10.5px}
+.cstats-commit .who{font-size:10.5px}
+.cstats-recenthead b{font-size:12.5px}
+.cstats-recenthead span{font-size:10.5px}
+.cstats-recentlist .cstats-commit .who{font-size:10.5px}
+.cstats-trendhead{font-size:11px}
+.cstats-trendhead b{font-size:13px}
+.cstats-trendhead .lg{font-size:10.5px}
+.cstats-wcommit{font-size:10px}
+.cstats-wlab{font-size:10px}
+.cstats-dailyhead{font-size:11.5px}
+.cstats-dailyrow .auth{font-size:10.5px}
+.cstats-foot{font-size:11px}
