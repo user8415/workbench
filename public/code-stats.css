@@ -220,7 +220,7 @@ html.light .cstats-recenthead b{color:#173f58}html.light .cstats-recenthead span
 @media(max-width:760px){.cstats-recentlist{grid-template-columns:1fr}.cstats-recentbar{align-items:flex-start}}
 
 /* 后缀 / 单个文件筛选 */
-.cstats-filterbar{display:flex;align-items:center;gap:8px;padding:8px 16px 0;min-width:0}
+.cstats-filterbar{display:flex;align-items:center;gap:8px;padding:8px 16px 0;min-width:0;flex-wrap:wrap;row-gap:6px}
 .cstats-flabel{font-size:8.5px;color:var(--ink3);white-space:nowrap}
 .cstats-extselect.uiselect{width:138px;flex:0 0 138px}
 .cstats-vline{width:1px;height:16px;background:rgba(255,255,255,.08);margin:0 1px}
@@ -231,6 +231,12 @@ html.light .cstats-recenthead b{color:#173f58}html.light .cstats-recenthead span
 .cstats-filebtn.on{border-color:rgba(10,132,255,.35);background:rgba(10,132,255,.12);color:#9fd0ff}
 .cstats-fileclear{width:18px;height:18px;flex:0 0 18px;border:0;border-radius:50%;background:rgba(255,69,58,.12);color:#ffb3ae;font-size:12px;line-height:1;cursor:pointer;padding:0}
 .cstats-filterhint{font-size:8px;color:var(--ink4);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.cstats-datewrap{position:relative;display:flex;align-items:center;flex:0 0 126px;min-width:112px}
+.cstats-date{width:100%!important;height:25px!important;padding:0 20px 0 7px!important;border:1px solid rgba(255,255,255,.09)!important;border-radius:7px!important;background:rgba(255,255,255,.04)!important;color:var(--ink)!important;font-family:inherit!important;font-size:8.5px!important;outline:none!important;color-scheme:dark}
+.cstats-date:focus{border-color:rgba(10,132,255,.5)!important;box-shadow:0 0 0 3px rgba(10,132,255,.12)!important}
+.cstats-date::-webkit-calendar-picker-indicator{opacity:.55;cursor:pointer}
+.cstats-datewrap.on .cstats-date{border-color:rgba(10,132,255,.4)!important;background:rgba(10,132,255,.12)!important;color:#9fd0ff!important}
+.cstats-dateclear{position:absolute;right:2px;width:16px;height:16px;border:0;border-radius:50%;background:rgba(255,69,58,.14);color:#ffb3ae;font-size:11px;line-height:1;cursor:pointer;padding:0}
 html.light .cstats-filterbar{color:#71889a}
 html.light .cstats-vline{background:#e4ebf1}
 html.light .cstats-filebtn{background:#fff;border-color:rgba(13,34,51,.10);color:#35536a}
@@ -239,6 +245,27 @@ html.light .cstats-filebtn:hover{border-color:rgba(0,122,255,.28);color:#0062cc}
 html.light .cstats-filebtn.on{border-color:rgba(0,122,255,.28);background:#edf5ff;color:#0062cc}
 html.light .cstats-fileclear{background:#fff1f2;color:#be123c}
 html.light .cstats-filterhint{color:#93a7b6}
+html.light .cstats-date{background:#fff!important;border-color:rgba(13,34,51,.10)!important;color:#173f58!important;color-scheme:light}
+html.light .cstats-date:focus{border-color:rgba(0,122,255,.5)!important;box-shadow:0 0 0 3px rgba(0,122,255,.12)!important}
+html.light .cstats-datewrap.on .cstats-date{border-color:rgba(0,122,255,.28)!important;background:#edf5ff!important;color:#0062cc!important}
+html.light .cstats-dateclear{background:#fff1f2;color:#be123c}
+
+/* 文件白名单 */
+.cstats-whitelist{display:flex;align-items:center;gap:6px;padding:7px 16px 0;flex-wrap:wrap;min-width:0}
+.cstats-wlchip{display:inline-flex;align-items:center;gap:4px;max-width:280px;height:23px;padding:0 4px 0 7px;border:1px solid rgba(10,132,255,.24);border-radius:7px;background:rgba(10,132,255,.09);color:#9fd0ff;font-size:8px;min-width:0}
+.cstats-wlchip .p{font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cstats-wlchip small{color:var(--ink4);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:130px;font-size:7px}
+.cstats-wlchip button{width:14px;height:14px;flex:0 0 14px;border:0;border-radius:50%;background:rgba(255,255,255,.08);color:#ffb3ae;font-size:10px;line-height:1;cursor:pointer;padding:0}
+.cstats-wladd{height:23px;padding:0 9px;border:1px dashed rgba(10,132,255,.35);border-radius:7px;background:transparent;color:#9fd0ff;font-family:inherit;font-size:8px;cursor:pointer;white-space:nowrap}
+.cstats-wladd:hover{background:rgba(10,132,255,.12)}
+.cstats-wladd:disabled{opacity:.5;cursor:default}
+.cstats-wlnote{font-size:8px;color:var(--ink4)}
+html.light .cstats-wlchip{background:#edf5ff;border-color:rgba(0,122,255,.22);color:#0062cc}
+html.light .cstats-wlchip small{color:#93a7b6}
+html.light .cstats-wlchip button{background:#fff;color:#be123c}
+html.light .cstats-wladd{border-color:rgba(0,122,255,.32);color:#0062cc}
+html.light .cstats-wladd:hover{background:#edf5ff}
+html.light .cstats-wlnote{color:#93a7b6}
 
 /* 文件选择浮层 */
 .codefile-mask{position:fixed;inset:0;z-index:95;background:transparent}
@@ -300,6 +327,37 @@ html.light .cstats-dailyrow .net.down{color:#d92d4b}
 html.light .cstats-dailyrow .auth{color:#93a7b6}
 html.light .cstats-dailyrow.today{background:#f0f9ff}
 @media(max-width:760px){.cstats-dailyrow{grid-template-columns:100px 44px 78px 78px 78px 50px;padding:0 8px;font-size:8px}}
+
+/* 指定日期的文件明细 */
+.cstats-datefiles{margin:10px 16px 0;border:1px solid rgba(255,255,255,.07);border-radius:11px;background:rgba(255,255,255,.015);overflow:hidden}
+.cstats-filetable{max-height:300px;overflow:auto;scrollbar-width:thin}
+.cstats-filerow{display:grid;grid-template-columns:minmax(0,1fr) 48px 72px 72px 72px 104px;align-items:center;padding:0 12px;min-height:34px;border-bottom:1px solid rgba(255,255,255,.045);font-size:8.5px;color:var(--ink3);gap:6px}
+.cstats-filerow:last-child{border-bottom:0}
+.cstats-filerow.head{position:sticky;top:0;z-index:1;min-height:25px;background:rgba(10,30,46,.98);font-size:7.5px;color:var(--ink4);border-bottom:1px solid rgba(255,255,255,.07)}
+.cstats-filerow .file{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+.cstats-filerow .file b{font-size:8.5px;color:var(--ink2);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cstats-filerow .file small{font-size:7px;color:var(--ink4);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cstats-filerow .num{font-variant-numeric:tabular-nums}
+.cstats-filerow .add{color:#5ee0b6;font-variant-numeric:tabular-nums}
+.cstats-filerow .del{color:#ff9aab;font-variant-numeric:tabular-nums}
+.cstats-filerow .net{font-size:9px;font-weight:700;font-variant-numeric:tabular-nums}
+.cstats-filerow .net.up{color:#5ee0b6}.cstats-filerow .net.down{color:#ff9aab}
+.cstats-filerow .tags{display:flex;align-items:center;gap:3px;flex-wrap:wrap}
+.cstats-filerow .wltag,.cstats-filerow .testtag{font-style:normal;font-size:7px;line-height:14px;padding:0 5px;border-radius:5px;white-space:nowrap}
+.cstats-filerow .wltag{color:#bfe2ff;background:rgba(10,132,255,.16);border:1px solid rgba(10,132,255,.24)}
+.cstats-filerow .testtag{color:#fde68a;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.22)}
+html.light .cstats-datefiles{border-color:rgba(13,34,51,.07);background:#fff}
+html.light .cstats-filerow{border-color:rgba(13,34,51,.045);color:#71889a}
+html.light .cstats-filerow.head{background:#fbfdff;color:#8aa0b2;border-color:rgba(13,34,51,.055)}
+html.light .cstats-filerow .file b{color:#173f58}
+html.light .cstats-filerow .file small{color:#93a7b6}
+html.light .cstats-filerow .add{color:#0b8a66}
+html.light .cstats-filerow .del{color:#d45a70}
+html.light .cstats-filerow .net.up{color:#0b8a66}
+html.light .cstats-filerow .net.down{color:#d92d4b}
+html.light .cstats-filerow .wltag{color:#0062cc;background:#edf5ff;border-color:rgba(0,122,255,.22)}
+html.light .cstats-filerow .testtag{color:#a16207;background:#fefce8;border-color:rgba(161,98,7,.2)}
+@media(max-width:760px){.cstats-filerow{grid-template-columns:minmax(0,1fr) 36px 56px 56px 56px 72px;padding:0 8px;font-size:8px}}
 
 /* 排除文件名子串 */
 .cstats-exwrap{position:relative;display:flex;align-items:center;flex:0 0 180px;min-width:140px}

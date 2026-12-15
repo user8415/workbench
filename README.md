@@ -61,7 +61,7 @@ sudo apt install -y --no-install-recommends libreoffice-writer libreoffice-calc 
 
 Office 文件首次预览时会转换为 PDF 并缓存到 `DATA_DIR/tmp/office-preview-cache/`，之后打开会更快；图片、视频、音频和 PDF 不依赖 LibreOffice。Excel 会按工作表单页导出，避免宽表被横向分页截断。
 
-项目汇总里的「代码贡献」直接读取 Gogs 裸仓库（`git log --numstat`），不经过 Gogs API。要求运行工作台的操作系统用户对仓库目录有只读权限（例如把 `server` 加入 `git` 组），并安装 `git`；默认仓库根目录 `/home/git/gogs-repositories`，可用 `GOGS_REPO_ROOT` 覆盖，`GIT_BIN` 可指定 git 路径。每个仓库用 `safe.directory` 精确放行。Git 作者与工作台成员的映射在汇总页「作者归属」里维护。
+项目汇总里的「代码贡献」直接读取 Gogs 裸仓库（`git log --numstat`），不经过 Gogs API。要求运行工作台的操作系统用户对仓库目录有只读权限（例如把 `server` 加入 `git` 组），并安装 `git`；默认仓库根目录 `/home/git/gogs-repositories`，可用 `GOGS_REPO_ROOT` 覆盖，`GIT_BIN` 可指定 git 路径。每个仓库用 `safe.directory` 精确放行。Git 作者与工作台成员的映射在汇总页「作者归属」里维护。汇总页支持按自然日查看当天代码量与文件明细；项目管理员还可以维护「文件白名单」，把任意后缀的文件（如 `.yaml`、`.md`、`.json`）纳入统计，白名单文件不受后缀、测试目录与排除文件名规则限制。
 
 打开 `http://localhost:8090`，使用 Gogs 账号登录。`ADMIN_USER` 对应的 Gogs 用户会获得工作台管理员身份。
 

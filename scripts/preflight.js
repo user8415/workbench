@@ -21,6 +21,7 @@ const { execFileSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '..');
 const JS_FILES = [
   'server/index.js',
+  'server/code-stats.js',
   'server/excel-export.js',
   'public/app.js',
   'public/worklog.js',

@@ -310,6 +310,7 @@ const app = createApp({
       codeStatsLoading: false,
       codeStatsError: '',
       codeStatsDays: 30,
+      codeDate: '',
       codeStatsSeq: 0,
       codeExt: 'py',
       codeExclude: '',
@@ -317,6 +318,7 @@ const app = createApp({
       codeExcludeTimer: null,
       codeFile: '',
       codeFileOpen: false,
+      codeFileMode: 'filter',
       codeFileQuery: '',
       codeFileItems: [],
       codeFileTotal: 0,
@@ -325,6 +327,8 @@ const app = createApp({
       codeFileSeq: 0,
       codeFileTimer: null,
       codeFilePos: { left: 0, top: 0, width: 420 },
+      codeWhitelist: [],
+      codeWhitelistSaving: false,
       codeExtOptions: [
         { value: 'py', label: 'Python (.py)' },
         { value: 'ts', label: 'TypeScript (.ts)' },
@@ -501,6 +505,7 @@ const app = createApp({
       return Math.max(1, ...((this.codeStats && this.codeStats.trend) || []).map((b) => b.del || 0));
     },
     codeRangeLabel() {
+      if (this.codeDate) return this.codeDate;
       const opt = this.codeDayOptions.find((x) => x.value === this.codeStatsDays);
       return opt ? opt.label : '1 月';
     },
@@ -513,8 +518,17 @@ const app = createApp({
       return this.codeFile.split('/').pop();
     },
     codeRangeNote() {
+      if (this.codeDate) return '当天 · 按小时';
       const opt = this.codeDayOptions.find((x) => x.value === this.codeStatsDays);
       return opt ? opt.note : '每 3 天';
+    },
+    codeScopeLabel() {
+      if (this.codeFile) return '指定文件';
+      const w = this.codeWhitelist.length;
+      return this.codeExtLabel + (w ? ' + 白名单 ' + w + ' 个' : ' 非测试');
+    },
+    codeDailyTitle() {
+      return this.codeDate ? '当日代码量' : '按天代码更改量';
     },
     codeLegendAuthors() {
       return this.codeAuthors.slice(0, 5);
@@ -3585,13 +3599,16 @@ const app = createApp({
       this.codeStatsLoading = true;
       this.codeStatsError = '';
       try {
-        const qs = new URLSearchParams({ days: String(this.codeStatsDays), ext: this.codeExt });
+        const qs = new URLSearchParams({ ext: this.codeExt });
+        if (this.codeDate) qs.set('date', this.codeDate);
+        else qs.set('days', String(this.codeStatsDays));
         if (this.codeFile) qs.set('file', this.codeFile);
         if (this.codeExclude) qs.set('exclude', this.codeExclude);
         if (force) qs.set('refresh', '1');
         const data = await this.api('/api/projects/' + this.projectId + '/code-stats?' + qs.toString());
         if (seq !== this.codeStatsSeq) return;
         this.codeStats = data || null;
+        if (data && Array.isArray(data.whitelist)) this.codeWhitelist = data.whitelist;
         if (!data || data.available === false) this.codeStatsError = (data && data.reason) || '代码贡献统计不可用';
       } catch (e) {
         if (seq === this.codeStatsSeq) this.codeStatsError = e.message || '代码贡献统计失败';
@@ -3600,9 +3617,19 @@ const app = createApp({
       }
     },
     setCodeDays(days) {
-      if (this.codeStatsDays === days) return;
+      if (this.codeStatsDays === days && !this.codeDate) return;
       this.codeStatsDays = days;
+      this.codeDate = '';
       this.closeCodeFilePicker();
+      this.loadCodeStats();
+    },
+    applyCodeDate() {
+      this.closeCodeFilePicker();
+      this.loadCodeStats();
+    },
+    clearCodeDate() {
+      if (!this.codeDate) return;
+      this.codeDate = '';
       this.loadCodeStats();
     },
     setCodeExt(ext) {
@@ -3640,7 +3667,8 @@ const app = createApp({
       this.closeCodeFilePicker();
       this.loadCodeStats();
     },
-    openCodeFilePicker(event) {
+    openCodeFilePicker(event, mode = 'filter') {
+      this.codeFileMode = mode === 'whitelist' ? 'whitelist' : 'filter';
       const rect = event && event.currentTarget ? event.currentTarget.getBoundingClientRect() : null;
       const width = Math.min(440, Math.max(300, window.innerWidth - 24));
       let left = rect ? rect.left : 24;
@@ -3680,8 +3708,13 @@ const app = createApp({
       this.codeFileLoading = true;
       this.codeFileError = '';
       try {
-        const params = new URLSearchParams({ ext: this.codeExt, q: String(q || ''), limit: '60' });
-        if (this.codeExclude) params.set('exclude', this.codeExclude);
+        const params = new URLSearchParams({ q: String(q || ''), limit: '60' });
+        if (this.codeFileMode === 'whitelist') {
+          params.set('all', '1');
+        } else {
+          params.set('ext', this.codeExt);
+          if (this.codeExclude) params.set('exclude', this.codeExclude);
+        }
         const data = await this.api('/api/projects/' + this.projectId + '/code-files?' + params.toString());
         if (seq !== this.codeFileSeq || !this.codeFileOpen) return;
         this.codeFileItems = data.files || [];
@@ -3694,6 +3727,10 @@ const app = createApp({
       }
     },
     pickCodeFile(path) {
+      if (this.codeFileMode === 'whitelist') {
+        this.addCodeWhitelist(path);
+        return;
+      }
       this.codeFile = path;
       this.closeCodeFilePicker();
       this.loadCodeStats();
@@ -3703,6 +3740,41 @@ const app = createApp({
       this.codeFile = '';
       this.closeCodeFilePicker();
       this.loadCodeStats();
+    },
+    async saveCodeWhitelist(paths) {
+      if (!this.canManageCodeAliases || this.codeWhitelistSaving) return false;
+      this.codeWhitelistSaving = true;
+      try {
+        const res = await this.api('/api/projects/' + this.projectId + '/code-whitelist', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ paths }),
+        });
+        this.codeWhitelist = Array.isArray(res.paths) ? res.paths : paths;
+        await this.loadCodeStats(true);
+        return true;
+      } catch (e) {
+        this.toastMsg(e.message || '保存文件白名单失败', true);
+        return false;
+      } finally {
+        this.codeWhitelistSaving = false;
+      }
+    },
+    async addCodeWhitelist(path) {
+      if (!path || !this.canManageCodeAliases) return;
+      if (this.codeWhitelist.includes(path)) {
+        this.closeCodeFilePicker();
+        this.toastMsg('该文件已在白名单中');
+        return;
+      }
+      this.closeCodeFilePicker();
+      const ok = await this.saveCodeWhitelist([...this.codeWhitelist, path]);
+      if (ok) this.toastMsg('已加入代码白名单：' + path.split('/').pop());
+    },
+    async removeCodeWhitelist(path) {
+      if (!this.canManageCodeAliases || this.codeWhitelistSaving) return;
+      const ok = await this.saveCodeWhitelist(this.codeWhitelist.filter((p) => p !== path));
+      if (ok) this.toastMsg('已移出代码白名单：' + path.split('/').pop());
     },
     async openCodeAliasModal() {
       if (!this.codeStats) return;

@@ -36,7 +36,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/liquid-controls.css?v=20261212c3">
 <link rel="stylesheet" href="/liquid-components.css?v=20261214p9">
 <link rel="stylesheet" href="/liquid-dark.css?v=20261214d5">
-<link rel="stylesheet" href="/code-stats.css?v=20261214c10">
+<link rel="stylesheet" href="/code-stats.css?v=20261215c11">
 </head>
 <body>
 <div class="bg"><div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div><div class="orb o4"></div><div class="caustic"></div><div class="grain"></div></div>
@@ -382,9 +382,9 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 
           <div class="panel glass cstats-panel">
             <div class="cstats-head">
-              <div class="cstats-title"><b>代码贡献</b><span>{{ codeStats && codeStats.repo ? codeStats.repo : 'Gogs 仓库' }}<template v-if="codeStats && codeStats.branch"> · Git {{ codeStats.branch }}</template> · {{ codeFile ? '指定文件' : codeExtLabel + ' 非测试' }}口径</span></div>
+              <div class="cstats-title"><b>代码贡献</b><span>{{ codeStats && codeStats.repo ? codeStats.repo : 'Gogs 仓库' }}<template v-if="codeStats && codeStats.branch"> · Git {{ codeStats.branch }}</template> · {{ codeScopeLabel }}口径</span></div>
               <div class="cstats-seg">
-                <button v-for="o in codeDayOptions" :key="o.value" type="button" :class="{on: codeStatsDays===o.value}" @click="setCodeDays(o.value)">{{ o.label }}</button>
+                <button v-for="o in codeDayOptions" :key="o.value" type="button" :class="{on: !codeDate && codeStatsDays===o.value}" @click="setCodeDays(o.value)">{{ o.label }}</button>
               </div>
               <div class="cstats-sync">
                 <span v-if="codeStatsLoading">更新中…</span>
@@ -399,6 +399,12 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
               <span class="cstats-flabel">后缀</span>
               <ui-select v-model="codeExt" class="cstats-extselect" size="xs" :options="codeExtOptions" @change="setCodeExt"></ui-select>
               <span class="cstats-vline"></span>
+              <span class="cstats-flabel">按日期</span>
+              <div class="cstats-datewrap" :class="{on: !!codeDate}">
+                <input class="cstats-date" type="date" v-model="codeDate" :max="worklogToday" @change="applyCodeDate">
+                <button v-if="codeDate" type="button" class="cstats-dateclear" title="清除日期" @click="clearCodeDate">×</button>
+              </div>
+              <span class="cstats-vline"></span>
               <button type="button" class="cstats-filebtn" :class="{on: !!codeFile}" :title="codeFile || '选择单个文件统计'" @click="openCodeFilePicker($event)">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/><path d="M9 3h6v6H9z"/></svg>
                 <span>{{ codeFile ? codeFileLabel : '全部文件' }}</span>
@@ -412,6 +418,16 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
               </div>
               <span class="cstats-filterhint">{{ codeFile ? codeFile : '按后缀统计' }}{{ codeExclude ? ' · 排除含「' + codeExclude + '」' : '' }}</span>
             </div>
+            <div class="cstats-whitelist" v-if="codeWhitelist.length || canManageCodeAliases">
+              <span class="cstats-flabel">追踪白名单</span>
+              <span v-for="p in codeWhitelist" :key="p" class="cstats-wlchip" :title="p">
+                <span class="p">{{ p.split('/').pop() }}</span>
+                <small>{{ p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '/' }}</small>
+                <button v-if="canManageCodeAliases" type="button" title="移出白名单" @click="removeCodeWhitelist(p)">×</button>
+              </span>
+              <button v-if="canManageCodeAliases" type="button" class="cstats-wladd" :disabled="codeWhitelistSaving" @click="openCodeFilePicker($event, 'whitelist')">+ 添加文件（任意后缀）</button>
+              <span v-if="!codeWhitelist.length" class="cstats-wlnote">白名单文件不受后缀、测试与排除规则限制，计入主代码量</span>
+            </div>
             <div v-if="codeStatsLoading && !codeStats" class="cstats-empty">正在统计代码贡献…</div>
             <div v-else-if="codeStatsError || !codeStats || codeStats.available===false" class="cstats-empty err">{{ codeStatsError || (codeStats && codeStats.reason) || '代码贡献统计不可用' }}</div>
             <template v-else>
@@ -422,7 +438,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                   <div class="d">{{ codeStats.totals.authors }} 位成员 · {{ codeStats.totals.identities }} 个作者身份 · {{ codeStats.totals.activeDays }} 个活跃日</div>
                 </div>
                 <div class="cstats-kpi">
-                  <div class="k">{{ codeFile ? '指定文件' : codeExtLabel + ' 非测试' }} <em>.{{ codeExt }}</em></div>
+                  <div class="k">{{ codeScopeLabel }} <em v-if="!codeFile && !codeWhitelist.length">.{{ codeExt }}</em></div>
                   <div class="v" :class="{neg: codeStats.totals.pyNet < 0}">{{ fmtSigned(codeStats.totals.pyNet) }}<small>净增</small></div>
                   <div class="d">
                     <span class="add">+{{ fmtNum(codeStats.totals.pyAdd) }}</span>
@@ -481,7 +497,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 
                 <aside class="cstats-rail">
                   <div class="cstats-card">
-                    <h4>Python 新增占比<span>按作者</span></h4>
+                    <h4>代码新增占比<span>{{ codeFile ? '指定文件' : codeScopeLabel }}</span></h4>
                     <div class="cstats-donutwrap">
                       <div class="cstats-donut" :style="codeDonutStyle"><div class="ctr"><b>{{ codeStats.totals.pyAdd >= 1000 ? (codeStats.totals.pyAdd / 1000).toFixed(1) + 'k' : fmtNum(codeStats.totals.pyAdd) }}</b><small>新增行</small></div></div>
                       <div class="cstats-legend">
@@ -527,8 +543,8 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 
               <div class="cstats-daily">
                 <div class="cstats-dailyhead">
-                  <b>按天代码更改量</b>
-                  <span>{{ codeFile ? '指定文件 · 全部行计入' : '仅列出有提交的日期 · test 已排除' }}</span>
+                  <b>{{ codeDailyTitle }}</b>
+                  <span>{{ codeFile ? '指定文件 · 全部行计入' : (codeWhitelist.length ? '白名单计入 · test 已排除' : '仅列出有提交的日期 · test 已排除') }}</span>
                   <span class="right">{{ codeStats.daily.length }} 天</span>
                 </div>
                 <div class="cstats-dailytable">
@@ -545,8 +561,27 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                 </div>
               </div>
 
+              <div class="cstats-datefiles" v-if="codeDate && codeStats.files && codeStats.files.length">
+                <div class="cstats-dailyhead">
+                  <b>{{ codeDate }} 文件明细</b>
+                  <span>共 {{ codeStats.files.length }} 个文件 · 含白名单与非 .{{ codeExt }} 后缀</span>
+                  <span class="right">按改动量排序</span>
+                </div>
+                <div class="cstats-filetable">
+                  <div class="cstats-filerow head"><span>文件</span><span>提交</span><span>新增</span><span>删除</span><span>净增</span><span>标记</span></div>
+                  <div v-for="f in codeStats.files" :key="f.path" class="cstats-filerow">
+                    <span class="file" :title="f.path"><b>{{ f.path.split('/').pop() }}</b><small>{{ f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : '/' }}</small></span>
+                    <span class="num">{{ fmtNum(f.commits) }}</span>
+                    <span class="add">+{{ fmtNum(f.add) }}</span>
+                    <span class="del">−{{ fmtNum(f.del) }}</span>
+                    <b class="net" :class="{up: f.net>=0, down: f.net<0}">{{ fmtSigned(f.net) }}</b>
+                    <span class="tags"><i v-if="f.whitelisted" class="wltag">白名单</i><i v-if="f.test" class="testtag">test</i></span>
+                  </div>
+                </div>
+              </div>
+
               <div class="cstats-foot">
-                <b>口径</b><span v-if="codeFile">git log --no-merges · 指定文件 {{ codeFile }} · 全部行计入</span><span v-else>git log --no-merges · 仅 *.{{ codeExt }} · 排除 test / tests / __tests__ / test_* / *_test / *.test.* / *.spec.*</span>
+                <b>口径</b><span v-if="codeFile">git log --no-merges · 指定文件 {{ codeFile }} · 全部行计入</span><span v-else>git log --no-merges · *.{{ codeExt }}{{ codeWhitelist.length ? ' + 白名单 ' + codeWhitelist.length + ' 个文件' : '' }}{{ codeDate ? ' · ' + codeDate + ' 当天' : '' }} · 排除 test / tests / __tests__ / test_* / *_test / *.test.* / *.spec.*</span>
                 <span class="right">未归属 {{ codeUnmatched.length }} 位 · 数据来自 Gogs 裸仓库</span>
               </div>
             </template>
@@ -556,7 +591,8 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
             <div v-if="codeFileOpen" class="codefile-mask" @click="closeCodeFilePicker"></div>
             <div v-if="codeFileOpen" class="codefile-pop" :style="{left: codeFilePos.left + 'px', top: codeFilePos.top + 'px', width: codeFilePos.width + 'px'}" role="dialog" aria-label="选择统计文件" @click.stop>
               <div class="codefile-search"><input v-model="codeFileQuery" maxlength="120" spellcheck="false" placeholder="搜索文件名或路径，例如 core / planning" @input="codeFileQueryChanged" @keydown.esc.prevent="closeCodeFilePicker"></div>
-              <div class="codefile-scope">当前后缀 <b>.{{ codeExt }}</b><span v-if="codeFileTotal"> · {{ codeFileTotal }} 个文件</span></div>
+              <div class="codefile-scope" v-if="codeFileMode==='whitelist'">全部后缀 · 点击加入追踪白名单<span v-if="codeFileTotal"> · {{ codeFileTotal }} 个文件</span></div>
+              <div class="codefile-scope" v-else>当前后缀 <b>.{{ codeExt }}</b><span v-if="codeFileTotal"> · {{ codeFileTotal }} 个文件</span></div>
               <div class="codefile-list">
                 <div v-if="codeFileLoading" class="codefile-empty">搜索中…</div>
                 <div v-else-if="codeFileError" class="codefile-empty err">{{ codeFileError }}</div>
@@ -565,7 +601,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                     <span class="p">{{ p.split('/').pop() }}</span>
                     <small>{{ p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '/' }}</small>
                   </button>
-                  <div v-if="!codeFileItems.length" class="codefile-empty">没有匹配的 .{{ codeExt }} 文件</div>
+                  <div v-if="!codeFileItems.length" class="codefile-empty">{{ codeFileMode==='whitelist' ? '没有匹配的文件' : '没有匹配的 .' + codeExt + ' 文件' }}</div>
                 </template>
               </div>
               <div class="codefile-foot">显示 {{ codeFileItems.length }} / {{ codeFileTotal }} · 输入路径片段搜索</div>
@@ -2405,7 +2441,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/worklog.js?v=20261214w11"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261215s1"></script>
+<script src="/app.js?v=20261215c2"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-lens.js?v=20261212ll18"></script>
 <script src="/liquid-components.js?v=20261212p3"></script>

@@ -13,7 +13,7 @@ const yauzl = require('yauzl');
 const yazl = require('yazl');
 const { DatabaseSync } = require('node:sqlite');
 const { writeWorkbook } = require('./excel-export');
-const { getCodeStats, invalidateCodeStats, listCodeFiles } = require('./code-stats');
+const { getCodeStats, invalidateCodeStats, listCodeFiles, normalizeFile } = require('./code-stats');
 
 const PORT = Number(process.env.PORT || 8090);
 const HTTPS_PORT = Number(process.env.HTTPS_PORT || 8443);
@@ -392,6 +392,15 @@ db.exec(`CREATE TABLE IF NOT EXISTS project_git_aliases (
   updated_at TEXT NOT NULL,
   PRIMARY KEY (project_id, author_key)
 )`);
+// 代码贡献文件白名单：白名单文件不限后缀，计入主代码量
+db.exec(`CREATE TABLE IF NOT EXISTS project_code_files (
+  project_id INTEGER NOT NULL,
+  path TEXT NOT NULL,
+  created_by TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (project_id, path)
+)`);
+db.exec('CREATE INDEX IF NOT EXISTS idx_code_files_project ON project_code_files(project_id)');
 // 旧版 tickets 的 UNIQUE(project_id, workpiece_type, operation_id) 会阻止不同模板使用相同主键，重建表
 (function migrateTicketsForTemplates() {
   const info = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='tickets'").get();
@@ -2820,7 +2829,7 @@ app.get('/api/projects/:id/code-stats', async (req, res) => {
   const days = Number(req.query.days) || 30;
   const force = String(req.query.refresh || '') === '1';
   try {
-    const data = await getCodeStats({ db, project, days, gogsUrl: GOGS_URL, force, ext: req.query.ext, file: req.query.file, exclude: req.query.exclude });
+    const data = await getCodeStats({ db, project, days, gogsUrl: GOGS_URL, force, ext: req.query.ext, file: req.query.file, exclude: req.query.exclude, date: req.query.date });
     res.setHeader('Cache-Control', 'no-store');
     res.json(data);
   } catch (e) {
@@ -2844,6 +2853,7 @@ app.get('/api/projects/:id/code-files', async (req, res) => {
       q: req.query.q,
       limit: req.query.limit,
       exclude: req.query.exclude,
+      all: String(req.query.all || '') === '1',
     });
     res.setHeader('Cache-Control', 'no-store');
     res.json(data);
@@ -2851,6 +2861,43 @@ app.get('/api/projects/:id/code-files', async (req, res) => {
     console.error('[code-files]', projectId, e && (e.stack || e.message));
     res.json({ available: false, reason: '读取文件列表失败：' + ((e && e.message) || '未知错误'), files: [], total: 0 });
   }
+});
+
+// 代码贡献文件白名单：任意后缀，计入主代码量；只允许项目管理员/系统管理员维护
+function codeWhitelistPaths(projectId) {
+  return db.prepare('SELECT path FROM project_code_files WHERE project_id = ? ORDER BY path').all(projectId).map((row) => row.path);
+}
+app.get('/api/projects/:id/code-whitelist', (req, res) => {
+  const projectId = Number(req.params.id);
+  if (!isAdminReq(req) && !projectActive(projectId)) return deny(res, '项目已停用');
+  if (!canRead(projectId, req.user)) return deny(res);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ paths: codeWhitelistPaths(projectId) });
+});
+app.post('/api/projects/:id/code-whitelist', (req, res) => {
+  const projectId = Number(req.params.id);
+  if (!isAdminReq(req) && !isProjectAdminUser(projectId, req.user)) return deny(res, '没有权限维护文件白名单');
+  const raw = Array.isArray(req.body?.paths) ? req.body.paths : [];
+  const clean = [];
+  for (const item of raw) {
+    const path = normalizeFile(item);
+    if (path && !clean.includes(path)) clean.push(path);
+    if (clean.length >= 100) break;
+  }
+  db.exec('BEGIN');
+  try {
+    db.prepare('DELETE FROM project_code_files WHERE project_id = ?').run(projectId);
+    const ins = db.prepare('INSERT INTO project_code_files (project_id, path, created_by, created_at) VALUES (?, ?, ?, ?)');
+    const now = nowIso();
+    for (const path of clean) ins.run(projectId, path, req.user, now);
+    db.exec('COMMIT');
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch {}
+    return res.status(500).json({ error: '保存文件白名单失败' });
+  }
+  invalidateCodeStats(projectId);
+  auditLog(req, 'code.whitelist', { projectId, detail: clean.join(' | ').slice(0, 800) || '清空白名单' });
+  res.json({ ok: true, paths: clean });
 });
 
 // 作者归属：一次映射后长期生效；按项目隔离，只允许项目管理员/系统管理员

@@ -1,5 +1,6 @@
 /* 项目代码贡献统计：直接读取 Gogs 裸仓库，git log --numstat，按成员聚合。
-   只支持 Python 代码量；test 代码单独统计但不进入主口径。 */
+   默认按后缀统计（默认 .py）；项目可维护“文件白名单”，白名单文件不受后缀/测试/排除限制。
+   支持按自然日（date=YYYY-MM-DD）查看当天代码量。test 代码默认单独统计但不进入主口径。 */
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const path = require('node:path');
@@ -37,6 +38,20 @@ function normalizeFile(value) {
   const s = String(value || '').trim().replace(/\\/g, '/').replace(/^\/+/, '');
   if (!s || s.includes('..') || s.length > 500) return '';
   return s;
+}
+
+// 自然日：按服务器本地时区解析，返回当天 00:00 到次日 00:00 的时间戳区间
+function normalizeDate(value) {
+  const s = String(value || '').trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return null;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  const start = new Date(y, mo - 1, d);
+  if (start.getFullYear() !== y || start.getMonth() !== mo - 1 || start.getDate() !== d) return null;
+  const end = new Date(y, mo - 1, d + 1);
+  return { key: s, start: start.getTime(), end: end.getTime() };
 }
 
 // 文件名排除子串：支持逗号/空白分隔，允许写成 *test*，去掉首尾星号后按子串匹配
@@ -155,12 +170,12 @@ function parseCommitLog(text) {
   return out;
 }
 
-function parsePythonLog(text, excludeTests = true, excludes = []) {
+function parseCodeLog(text, { excludeTests = true, excludes = [], whitelist = new Set(), collectFiles = false } = {}) {
   const out = [];
   let cur = null;
   for (const line of text.split('\n')) {
     if (line.startsWith('COMMIT\t')) {
-      cur = { ...parseCommitLine(line), kept: false, add: 0, del: 0, testAdd: 0, testDel: 0, files: 0, testFiles: 0, excludedFiles: 0, modules: {} };
+      cur = { ...parseCommitLine(line), kept: false, add: 0, del: 0, testAdd: 0, testDel: 0, files: 0, testFiles: 0, excludedFiles: 0, modules: {}, fileStats: [] };
       if (cur.sha) out.push(cur);
       continue;
     }
@@ -172,11 +187,14 @@ function parsePythonLog(text, excludeTests = true, excludes = []) {
     if (!Number.isFinite(add) || !Number.isFinite(del)) continue;
     const file = parts.slice(2).join('\t');
     if (!file) continue;
-    if (isExcludedFile(file, excludes)) {
+    const whitelisted = whitelist.has(file);
+    if (!whitelisted && isExcludedFile(file, excludes)) {
       cur.excludedFiles += 1;
       continue;
     }
-    if (excludeTests && isTestPath(file)) {
+    const testFile = isTestPath(file);
+    if (collectFiles) cur.fileStats.push({ path: file, add, del, test: testFile && !whitelisted, whitelisted });
+    if (excludeTests && testFile && !whitelisted) {
       cur.testAdd += add;
       cur.testDel += del;
       cur.testFiles += 1;
@@ -192,7 +210,22 @@ function parsePythonLog(text, excludeTests = true, excludes = []) {
   return out;
 }
 
-function makePlan(days, now) {
+function makePlan(days, now, dateRange = null) {
+  if (dateRange) {
+    const buckets = [];
+    for (let i = 0; i < 24; i++) {
+      const s = dateRange.start + i * 3600000;
+      buckets.push({
+        start: s,
+        end: s + 3600000,
+        label: pad2(new Date(s).getHours()) + ':00',
+        commits: 0,
+        add: 0,
+        del: 0,
+      });
+    }
+    return { kind: 'fixed', start: dateRange.start, size: 3600000, buckets };
+  }
   if (days === 365 || days === 730) {
     const first = new Date(now - days * DAY_MS);
     first.setDate(1);
@@ -278,13 +311,18 @@ function memberResolver(members, displayNames, aliases) {
   };
 }
 
-async function getCodeStats({ db, project, days = 30, gogsUrl = '', force = false, ext: rawExt = 'py', file: rawFile = '', exclude: rawExclude = '' }) {
+async function getCodeStats({ db, project, days = 30, gogsUrl = '', force = false, ext: rawExt = 'py', file: rawFile = '', exclude: rawExclude = '', date: rawDate = '' }) {
   const ext = normalizeExt(rawExt);
   const file = normalizeFile(rawFile);
   const excludes = normalizeExcludes(rawExclude);
+  const dateRange = normalizeDate(rawDate);
   const range = RANGES.has(Number(days)) ? Number(days) : 30;
   const repo = resolveRepo(project.gogs_repo);
-  const key = project.id + '|' + project.gogs_repo + '|' + range + '|' + ext + '|' + file + '|' + excludes.join(',');
+  const whitelist = db.prepare('SELECT path FROM project_code_files WHERE project_id = ? ORDER BY path').all(project.id)
+    .map((row) => normalizeFile(row.path)).filter(Boolean);
+  const whitelistSet = new Set(whitelist);
+  const key = project.id + '|' + project.gogs_repo + '|' + range + '|' + ext + '|' + file + '|' + excludes.join(',')
+    + '|' + (dateRange ? dateRange.key : '') + '|' + whitelist.join(',');
   const hit = cache.get(key);
   if (!force && hit && Date.now() - hit.at < CACHE_TTL) return hit.data;
   if (!repo) {
@@ -296,11 +334,16 @@ async function getCodeStats({ db, project, days = 30, gogsUrl = '', force = fals
       ext,
       file,
       exclude: excludes,
+      date: dateRange ? dateRange.key : '',
+      whitelist,
     };
   }
   const started = Date.now();
   const now = Date.now();
-  const since = new Date(now - range * DAY_MS).toISOString();
+  const windowStart = dateRange ? dateRange.start : now - range * DAY_MS;
+  const windowEnd = dateRange ? dateRange.end : 0;
+  // git --since/--until 按提交者时间过滤；日期视图多取前后两天，再按作者时间精确归日
+  const since = new Date(dateRange ? dateRange.start - 2 * DAY_MS : windowStart).toISOString();
   const fmt = 'COMMIT%x09%H%x09%an%x09%ae%x09%aI%x09%s';
   const members = db.prepare('SELECT username, role FROM project_members WHERE project_id = ? ORDER BY username').all(project.id);
   const displayNames = {};
@@ -311,27 +354,31 @@ async function getCodeStats({ db, project, days = 30, gogsUrl = '', force = fals
 
   const resolved = await resolveRepoRef(repo);
   if (resolved.error) {
-    return { available: false, reason: resolved.error, days: range, repo: project.gogs_repo || '', ext, file, exclude: excludes };
+    return { available: false, reason: resolved.error, days: range, repo: project.gogs_repo || '', ext, file, exclude: excludes, date: dateRange ? dateRange.key : '', whitelist };
   }
   const ref = resolved.ref;
   const branch = resolved.branch;
-  const pathspec = file ? ['--', ':(literal)' + file] : ['--', '*.' + ext];
+  const specs = file
+    ? [':(literal)' + file]
+    : [...new Set(['*.' + ext, ...whitelist.map((p) => ':(literal)' + p)])];
+  const pathspec = ['--', ...specs];
   const excludeTests = !file;
+  const gitArgs = ['log', ref, '--since=' + since, '--no-merges', '--numstat', '--format=' + fmt, ...pathspec];
+  if (dateRange) gitArgs.splice(3, 0, '--until=' + new Date(dateRange.end + 2 * DAY_MS).toISOString());
 
   let pyText = '';
   try {
-    pyText = await runGit(repo, [
-      'log', ref, '--since=' + since, '--no-merges', '--numstat', '--format=' + fmt, ...pathspec,
-    ]);
+    pyText = await runGit(repo, gitArgs);
   } catch (e) {
     const msg = e && e.code === 'ENOENT'
       ? '服务器未安装 git，无法统计代码贡献'
       : '读取 Git 历史失败：' + ((e && e.message) || '未知错误');
     console.error('[code-stats]', project.id, msg);
-    return { available: false, reason: msg, days: range, repo: project.gogs_repo, branch, ext, file, exclude: excludes };
+    return { available: false, reason: msg, days: range, repo: project.gogs_repo, branch, ext, file, exclude: excludes, date: dateRange ? dateRange.key : '', whitelist };
   }
 
-  const pyCommits = parsePythonLog(pyText, excludeTests, excludes);
+  const pyCommits = parseCodeLog(pyText, { excludeTests, excludes, whitelist: whitelistSet, collectFiles: !!dateRange })
+    .filter((c) => c.ts >= windowStart && (!dateRange || c.ts < windowEnd));
   // 只统计至少包含一个「未被排除文件」的 commit
   const commits = pyCommits.filter((c) => c.kept);
   const identities = new Map();
@@ -437,7 +484,7 @@ async function getCodeStats({ db, project, days = 30, gogsUrl = '', force = fals
   unmatched.sort((a, b) => (b.pyAdd - a.pyAdd) || (b.commits - a.commits));
   const top = authors.slice(0, 3).reduce((s, a) => s + a.pyAdd, 0);
   const top1 = authors[0] ? authors[0].pyAdd : 0;
-  const plan = makePlan(range, now);
+  const plan = makePlan(range, now, dateRange);
   const trendMap = plan.buckets.map(() => ({ commits: 0, add: 0, del: 0 }));
   for (const c of commits) {
     const i = bucketIndex(plan, c.ts);
@@ -494,6 +541,38 @@ async function getCodeStats({ db, project, days = 30, gogsUrl = '', force = fals
     }))
     .sort((a, b) => b.date.localeCompare(a.date));
 
+  // 指定自然日时返回当天文件明细（含白名单/其它后缀），按改动量排序
+  const fileMap = new Map();
+  if (dateRange) {
+    for (const c of pyCommits) {
+      for (const f of c.fileStats || []) {
+        let entry = fileMap.get(f.path);
+        if (!entry) {
+          entry = { path: f.path, add: 0, del: 0, commits: 0, test: false, whitelisted: false };
+          fileMap.set(f.path, entry);
+        }
+        entry.add += f.add;
+        entry.del += f.del;
+        entry.commits += 1;
+        entry.test = entry.test || !!f.test;
+        entry.whitelisted = entry.whitelisted || !!f.whitelisted;
+      }
+    }
+  }
+  const files = [...fileMap.values()]
+    .map((f) => ({
+      path: f.path,
+      module: moduleLabel(f.path),
+      add: f.add,
+      del: f.del,
+      net: f.add - f.del,
+      commits: f.commits,
+      test: f.test,
+      whitelisted: f.whitelisted,
+    }))
+    .sort((a, b) => (b.add + b.del) - (a.add + a.del) || b.add - a.add)
+    .slice(0, 300);
+
   const recent = commits
     .slice()
     .sort((a, b) => b.ts - a.ts)
@@ -521,6 +600,9 @@ async function getCodeStats({ db, project, days = 30, gogsUrl = '', force = fals
     file,
     exclude: excludes,
     days: range,
+    date: dateRange ? dateRange.key : '',
+    whitelist,
+    files,
     generated_at: new Date().toISOString(),
     duration_ms: Date.now() - started,
     totals: {
@@ -570,13 +652,13 @@ function invalidateCodeStats(projectId) {
 }
 
 const fileListCache = new Map();
-async function listCodeFiles({ project, ext = 'py', q = '', limit = 60, exclude = '' }) {
+async function listCodeFiles({ project, ext = 'py', q = '', limit = 60, exclude = '', all = false }) {
   const codeExt = normalizeExt(ext);
   const excludes = normalizeExcludes(exclude);
   const repo = resolveRepo(project.gogs_repo);
-  if (!repo) return { available: false, reason: '未找到 Gogs 裸仓库', ext: codeExt, files: [], total: 0 };
+  if (!repo) return { available: false, reason: '未找到 Gogs 裸仓库', ext: codeExt, all: !!all, files: [], total: 0 };
   const resolved = await resolveRepoRef(repo);
-  if (resolved.error) return { available: false, reason: resolved.error, ext: codeExt, files: [], total: 0 };
+  if (resolved.error) return { available: false, reason: resolved.error, ext: codeExt, all: !!all, files: [], total: 0 };
   const key = repo + '|' + resolved.ref;
   let hit = fileListCache.get(key);
   if (!hit || Date.now() - hit.at > 300000) {
@@ -586,11 +668,13 @@ async function listCodeFiles({ project, ext = 'py', q = '', limit = 60, exclude 
       hit = { at: Date.now(), files };
       fileListCache.set(key, hit);
     } catch (e) {
-      return { available: false, reason: '读取仓库文件列表失败：' + ((e && e.message) || '未知错误'), ext: codeExt, files: [], total: 0 };
+      return { available: false, reason: '读取仓库文件列表失败：' + ((e && e.message) || '未知错误'), ext: codeExt, all: !!all, files: [], total: 0 };
     }
   }
   const suffix = '.' + codeExt;
-  const byExt = hit.files.filter((p) => p.toLowerCase().endsWith(suffix) && !isExcludedFile(p, excludes));
+  const byExt = all
+    ? hit.files.slice()
+    : hit.files.filter((p) => p.toLowerCase().endsWith(suffix) && !isExcludedFile(p, excludes));
   const query = String(q || '').trim().toLowerCase();
   const matched = query ? byExt.filter((p) => p.toLowerCase().includes(query)) : byExt;
   const n = Math.min(200, Math.max(1, Number(limit) || 60));
@@ -598,9 +682,10 @@ async function listCodeFiles({ project, ext = 'py', q = '', limit = 60, exclude 
     available: true,
     branch: resolved.branch,
     ext: codeExt,
+    all: !!all,
     total: matched.length,
     files: matched.slice(0, n),
   };
 }
 
-module.exports = { getCodeStats, invalidateCodeStats, listCodeFiles, normalizeExt, RANGES };
+module.exports = { getCodeStats, invalidateCodeStats, listCodeFiles, normalizeExt, normalizeFile, RANGES };
