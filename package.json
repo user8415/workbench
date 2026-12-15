@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node server/index.js",
     "preflight": "node scripts/preflight.js",
-    "test:security": "node scripts/smoke-security.js"
+    "test:security": "node scripts/smoke-security.js",
+    "test:result-model": "node scripts/smoke-result-model.js"
   },
   "keywords": [],
   "author": "",

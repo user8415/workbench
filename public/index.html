@@ -1354,7 +1354,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
               </div>
 
               <div class="panel glass runspanel" id="detail-runs" style="flex:0 0 auto">
-                <div class="shead"><h3>测试记录</h3><div class="hint">最近 {{ detail.runs.length }} 次上传 · 仅保留最新 3 份</div></div>
+                <div class="shead"><h3>测试记录</h3><div class="hint">最近 {{ detail.runs.length }} 次上传 · 仅保留最新 3 份</div><div class="grow"></div><button type="button" class="btn small ghost" @click="previewLatestResult">预览结果模型</button></div>
                 <div class="run" v-for="r in detail.runs" :key="r.id">
                   <div class="runico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg></div>
                   <div class="runmain"><div class="runt">{{ r.task_name }}</div><div class="runs">{{ r.tested_at }} · {{ r.uploaded_by }}</div></div>
@@ -2070,6 +2070,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
       <div class="mbody">
         <div class="field"><label>模板名称</label><input v-model="templateForm.name" placeholder="如：带工件类别模板"></div>
         <div class="field" style="margin-top:12px"><label>模板说明</label><input v-model="templateForm.description" placeholder="可选，说明这个模板适用于什么工件"></div>
+        <div class="field" style="margin-top:12px"><label>结果模型相对路径</label><input v-model="templateForm.result_model_path" placeholder="如：complete\complete.FCStd"><div class="note" style="margin-top:6px">相对每次上传任务文件夹的路径；优先加载 FCStd（含颜色），没有 FCStd 时回退到 STP；留空则不提供预览。</div></div>
         <div class="field" style="margin-top:12px"><label>使用项目</label>
           <div class="tplprojlist">
             <label v-for="p in templateProjectChoices" :key="p.id" class="tplproj" :class="{on: templateForm.project_ids.includes(p.id), locked: p.id===templateForm.owner_project_id}">
@@ -2333,7 +2334,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
         <div class="preview-title" :title="preview.name">{{ preview.name }}</div>
         <span class="preview-kind">{{ previewTypeLabel(preview.type) }}</span>
         <div class="grow"></div>
-        <a v-if="canDownloadFiles" class="btn small ghost" :href="downloadUrl(preview.name)">下载</a>
+        <a v-if="canDownloadFiles && !preview.run" class="btn small ghost" :href="downloadUrl(preview.name)">下载</a>
         <button class="preview-close" title="关闭" @click="closePreview">×</button>
       </div>
       <div class="preview-body">
@@ -2482,7 +2483,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/worklog.js?v=20261214w11"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261215c3"></script>
+  <script src="/app.js?v=20261215c4"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-lens.js?v=20261212ll18"></script>
 <script src="/liquid-components.js?v=20261212p3"></script>

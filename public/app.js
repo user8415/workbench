@@ -135,7 +135,7 @@ const app = createApp({
       uploadAssignee: '',
       templateOpen: false,
       templateEditId: null,
-      templateForm: { name: '', description: '', default_assignee: '', default_proposer: '', fields: [], project_ids: [], owner_project_id: null },
+      templateForm: { name: '', description: '', result_model_path: '', default_assignee: '', default_proposer: '', fields: [], project_ids: [], owner_project_id: null },
       templatePresetOpen: {},
       templatePresetDraft: {},
       templateError: '',
@@ -3163,6 +3163,7 @@ const app = createApp({
         ? {
             name: t.name,
             description: t.description || '',
+            result_model_path: t.result_model_path || '',
             default_assignee: t.default_assignee || '',
             default_proposer: t.default_proposer || '',
             fields: (t.fields || []).map((f) => ({ ...f, options: [...(f.options || [])] })),
@@ -3170,7 +3171,7 @@ const app = createApp({
             project_ids: (t.project_ids && t.project_ids.length ? [...t.project_ids] : [t.project_id]),
           }
         : {
-            name: '', description: '', default_assignee: '', default_proposer: '',
+            name: '', description: '', result_model_path: '', default_assignee: '', default_proposer: '',
             fields: [this.standardTemplateField('workpiece_type'), this.standardTemplateField('operation_id'), this.newTemplateField()],
             owner_project_id: this.projectId,
             project_ids: this.projectId ? [this.projectId] : [],
@@ -3230,6 +3231,7 @@ const app = createApp({
         const payload = {
           name: this.templateForm.name.trim(),
           description: this.templateForm.description,
+          result_model_path: this.templateForm.result_model_path || '',
           default_assignee: this.templateForm.default_assignee || '',
           default_proposer: this.templateForm.default_proposer || '',
           fields: allFields.map((f) => ({ ...f, label: f.system ? f.label : String(f.label).trim() })),
@@ -5368,6 +5370,54 @@ const app = createApp({
     isOfficePreview(type) {
       return ['word', 'excel', 'slides', 'drawing'].includes(type);
     },
+    async previewLatestResult() {
+      try {
+        const meta = await this.api('/api/tickets/' + this.detail.id + '/result-model');
+        if (!meta || !meta.available) {
+          await this.openDialog({
+            mode: 'alert',
+            title: '没有结果模型',
+            message: (meta && meta.reason) || '最新上传的任务中没有找到结果模型（FCStd/STP）。',
+            okText: '知道了',
+          });
+          return;
+        }
+        const seq = ++this.previewSeq;
+        if (this.preview?.objectUrl) URL.revokeObjectURL(this.preview.objectUrl);
+        this.disposePmViewer();
+        this.pmBodies = [];
+        this.pmProgress = 0;
+        this.pmNote = '';
+        this.pmViewName = 'iso';
+        this.pmPickMode = 'body';
+        this.pmFace = null;
+        this.pmSelectedId = null;
+        this.pmRecent = [];
+        if (this.pmTimer) { clearInterval(this.pmTimer); this.pmTimer = null; }
+        this.preview = {
+          name: meta.name,
+          type: 'model',
+          url: '',
+          size: meta.size,
+          error: '',
+          loading: true,
+          objectUrl: '',
+          _seq: seq,
+          run: true,
+          taskName: meta.task_name,
+          runId: meta.run_id,
+          path: meta.path,
+        };
+        this.$nextTick(() => this.mountModelPreview(seq, { name: meta.name, path: meta.path, runId: meta.run_id }));
+      } catch (e) {
+        await this.openDialog({
+          mode: 'alert',
+          title: '无法预览结果模型',
+          message: e.message || '读取结果模型失败',
+          okText: '知道了',
+        });
+      }
+    },
     async openPreview(e) {
       const type = this.previewKind(e.name);
       if (!type) return;
@@ -5442,9 +5492,10 @@ const app = createApp({
         let viewer = window.StepViewer.createViewer(host);
         this.pmViewer = Vue.markRaw(viewer);
         this.pmNote = '';
-        const rel = this.filePath ? this.filePath + '/' + file.name : file.name;
+        const isRun = !!file.runId;
+        const rel = isRun ? file.path : (this.filePath ? this.filePath + '/' + file.name : file.name);
         const params = new URLSearchParams({ path: rel });
-        if (file.mtime) params.set('v', file.mtime);
+        if (!isRun && file.mtime) params.set('v', file.mtime);
         const progress = (p) => {
           if (this.preview && this.preview._seq === seq && p && typeof p.percent === 'number') this.pmProgress = p.percent;
         };
@@ -5453,18 +5504,26 @@ const app = createApp({
         let cached = null;
         if (/\.(stp|step)$/i.test(file.name)) {
           try {
-            cached = await this.api('/api/files/step-mesh/cache?' + new URLSearchParams({ path: rel }).toString());
+            const cacheParams = new URLSearchParams({ path: rel });
+            if (isRun) cacheParams.set('run_id', file.runId);
+            cached = await this.api('/api/files/step-mesh/cache?' + cacheParams.toString());
           } catch (e) { cached = null; }
         }
         if (!this.preview || this.preview._seq !== seq) return;
         let out;
         if (cached && cached.available) {
           this.pmNote = '正在加载已转换网格…';
-          const bin = await this.fetchStepMeshBin(cached.key);
+          const bin = await this.fetchStepMeshBin(cached.key, file.runId);
           if (!this.preview || this.preview._seq !== seq) return;
           out = await viewer.loadConverted(cached, bin, { onProgress: progress });
         } else {
-          const res = await fetch('/api/files/preview?' + params.toString(), { credentials: 'same-origin' });
+          let modelUrl;
+          if (isRun) {
+            modelUrl = '/api/runs/' + encodeURIComponent(file.runId) + '/file?' + new URLSearchParams({ path: rel, inline: '1' }).toString();
+          } else {
+            modelUrl = '/api/files/preview?' + params.toString();
+          }
+          const res = await fetch(modelUrl, { credentials: 'same-origin' });
           if (!res.ok) {
             const body = await res.json().catch(() => ({}));
             throw new Error(body.error || ('读取模型失败（HTTP ' + res.status + '）'));
@@ -5483,7 +5542,7 @@ const app = createApp({
             if (!host2) throw err;
             viewer = window.StepViewer.createViewer(host2);
             this.pmViewer = Vue.markRaw(viewer);
-            const conv = await this.convertStepMeshOnServer(rel, seq);
+            const conv = await this.convertStepMeshOnServer(rel, seq, file.runId);
             if (!this.preview || this.preview._seq !== seq) return;
             out = await viewer.loadConverted(conv.meta, conv.buffer, { onProgress: progress });
           }
@@ -5524,22 +5583,25 @@ const app = createApp({
         if (this.pmTimer) { clearInterval(this.pmTimer); this.pmTimer = null; }
       }
     },
-    async fetchStepMeshBin(key) {
-      const res = await fetch('/api/files/step-mesh/' + key + '.bin', { credentials: 'same-origin' });
+    async fetchStepMeshBin(key, runId) {
+      const qs = runId ? '?run_id=' + encodeURIComponent(runId) : '';
+      const res = await fetch('/api/files/step-mesh/' + key + '.bin' + qs, { credentials: 'same-origin' });
       if (!res.ok) throw new Error('下载网格失败（HTTP ' + res.status + '）');
       return res.arrayBuffer();
     },
-    async convertStepMeshOnServer(rel, seq) {
+    async convertStepMeshOnServer(rel, seq, runId) {
       this.pmNote = '服务器端重新三角化（首次约 40–60 秒）…';
+      const body = { path: rel };
+      if (runId) body.run_id = runId;
       const meta = await this.api('/api/files/step-mesh', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: rel }),
+        body: JSON.stringify(body),
       });
       if (!meta || !meta.key) throw new Error('服务器端三角化失败');
       if (!this.preview || this.preview._seq !== seq) throw Object.assign(new Error('已取消'), { cancelled: true });
       this.pmNote = '正在下载网格…';
-      return { meta, buffer: await this.fetchStepMeshBin(meta.key) };
+      return { meta, buffer: await this.fetchStepMeshBin(meta.key, runId) };
     },
     disposePmViewer() {
       const v = this.pmViewer;

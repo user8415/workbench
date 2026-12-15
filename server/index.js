@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS ticket_templates (
   project_id INTEGER NOT NULL,
   name TEXT NOT NULL,
   description TEXT DEFAULT '',
+  result_model_path TEXT DEFAULT '',
   fields TEXT NOT NULL DEFAULT '[]',
   column_order TEXT DEFAULT '[]',
   default_assignee TEXT DEFAULT '',
@@ -270,6 +271,7 @@ for (const col of ['file_access', 'file_download', 'file_upload', 'file_delete',
 try { db.exec("ALTER TABLE ticket_templates ADD COLUMN column_order TEXT DEFAULT '[]'"); } catch {}
 try { db.exec("ALTER TABLE ticket_templates ADD COLUMN default_assignee TEXT DEFAULT ''"); } catch {}
 try { db.exec("ALTER TABLE ticket_templates ADD COLUMN default_proposer TEXT DEFAULT ''"); } catch {}
+try { db.exec("ALTER TABLE ticket_templates ADD COLUMN result_model_path TEXT DEFAULT ''"); } catch {}
 try { db.exec("ALTER TABLE tickets ADD COLUMN assignee TEXT DEFAULT ''"); } catch {}
 try { db.exec("ALTER TABLE tickets ADD COLUMN proposer TEXT DEFAULT ''"); } catch {}
 try { db.exec("ALTER TABLE tickets ADD COLUMN assignees TEXT DEFAULT '[]'"); } catch {}
@@ -2270,6 +2272,8 @@ app.post('/api/projects/:id/templates', (req, res) => {
   const name = String(req.body?.name || '').trim().slice(0, 40);
   const description = String(req.body?.description || '').trim().slice(0, 200);
   if (!name) return res.status(400).json({ error: '请填写模板名称' });
+  const resultModelPath = normalizeResultModelPath(req.body?.result_model_path);
+  if (resultModelPath === null) return res.status(400).json({ error: '结果模型相对路径不合法：不能是绝对路径，也不能包含 ..' });
   const defaultAssignee = String(req.body?.default_assignee || '').trim();
   if (defaultAssignee && !projectMemberExists(projectId, defaultAssignee)) return res.status(400).json({ error: '默认指派人不是项目成员' });
   const defaultProposer = String(req.body?.default_proposer || '').trim();
@@ -2285,8 +2289,8 @@ app.post('/api/projects/:id/templates', (req, res) => {
   const nameConflict = templateNameConflictProject(name, projectIds, 0);
   if (nameConflict) return res.status(409).json({ error: '项目「' + nameConflict + '」已有同名模板' });
   if (db.prepare('SELECT id FROM ticket_templates WHERE project_id = ? AND name = ?').get(projectId, name)) return res.status(409).json({ error: '该模板名称已存在' });
-  const r = db.prepare('INSERT INTO ticket_templates (project_id, name, description, fields, label_id, created_by, created_at, default_assignee, default_proposer) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?)')
-    .run(projectId, name, description, JSON.stringify(fields), req.user, nowIso(), defaultAssignee, defaultProposer);
+  const r = db.prepare('INSERT INTO ticket_templates (project_id, name, description, result_model_path, fields, label_id, created_by, created_at, default_assignee, default_proposer) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)')
+    .run(projectId, name, description, resultModelPath, JSON.stringify(fields), req.user, nowIso(), defaultAssignee, defaultProposer);
   const tplId = Number(r.lastInsertRowid);
   setTemplateProjects(tplId, projectIds);
   const tpl = templateView(db.prepare('SELECT * FROM ticket_templates WHERE id = ?').get(tplId));
@@ -2303,6 +2307,12 @@ app.patch('/api/templates/:id', (req, res) => {
   if (!name) return res.status(400).json({ error: '请填写模板名称' });
   if (db.prepare('SELECT id FROM ticket_templates WHERE project_id = ? AND name = ? AND id <> ?').get(row.project_id, name, id)) return res.status(409).json({ error: '该模板名称已存在' });
   const description = req.body?.description === undefined ? row.description : String(req.body.description || '').trim().slice(0, 200);
+  let resultModelPath = row.result_model_path || '';
+  if (req.body?.result_model_path !== undefined) {
+    const normalized = normalizeResultModelPath(req.body.result_model_path);
+    if (normalized === null) return res.status(400).json({ error: '结果模型相对路径不合法：不能是绝对路径，也不能包含 ..' });
+    resultModelPath = normalized;
+  }
   const defaultAssignee = req.body?.default_assignee === undefined ? (row.default_assignee || '') : String(req.body.default_assignee || '').trim();
   if (defaultAssignee && !projectMemberExists(row.project_id, defaultAssignee)) return res.status(400).json({ error: '默认指派人不是项目成员' });
   const defaultProposer = req.body?.default_proposer === undefined ? (row.default_proposer || '') : String(req.body.default_proposer || '').trim();
@@ -2329,7 +2339,7 @@ app.patch('/api/templates/:id', (req, res) => {
     const conflict = templateNameConflictProject(name, projectIds || templateProjectIds(id), id);
     if (conflict) return res.status(409).json({ error: '项目「' + conflict + '」已有同名模板' });
   }
-  const next = { ...row, name, description, fields, default_assignee: defaultAssignee, default_proposer: defaultProposer };
+  const next = { ...row, name, description, fields, default_assignee: defaultAssignee, default_proposer: defaultProposer, result_model_path: resultModelPath };
   const tickets = db.prepare('SELECT * FROM tickets WHERE template_id = ?').all(id);
   const updates = [];
   const hashes = new Set();
@@ -2342,8 +2352,8 @@ app.patch('/api/templates/:id', (req, res) => {
   }
   db.exec('BEGIN');
   try {
-    db.prepare('UPDATE ticket_templates SET name = ?, description = ?, fields = ?, default_assignee = ?, default_proposer = ? WHERE id = ?')
-      .run(name, description, JSON.stringify(fields), defaultAssignee, defaultProposer, id);
+    db.prepare('UPDATE ticket_templates SET name = ?, description = ?, result_model_path = ?, fields = ?, default_assignee = ?, default_proposer = ? WHERE id = ?')
+      .run(name, description, resultModelPath, JSON.stringify(fields), defaultAssignee, defaultProposer, id);
     for (const [hash, ticketId] of updates) db.prepare('UPDATE tickets SET key_hash = ? WHERE id = ?').run(hash, ticketId);
     db.exec('COMMIT');
   } catch (e) {
@@ -4452,10 +4462,12 @@ app.get('/api/runs/:id/file', (req, res) => {
   let st;
   try { st = fs.lstatSync(target); } catch { return res.status(404).json({ error: '文件不存在' }); }
   if (!st.isFile() || st.isSymbolicLink()) return res.status(400).json({ error: '不是普通文件' });
-  res.setHeader('Content-Type', 'application/octet-stream');
   res.setHeader('Content-Length', st.size);
   res.setHeader('Cache-Control', 'private, no-store');
-  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(path.basename(target))}`);
+  const inline = req.query.inline === '1';
+  res.setHeader('Content-Type', inline ? (previewMime(path.basename(target)) || 'application/octet-stream') : 'application/octet-stream');
+  res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(path.basename(target))}`);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   const stream = fs.createReadStream(target);
   stream.on('error', () => { if (res.headersSent) res.destroy(); else res.status(500).json({ error: '读取文件失败' }); });
   stream.pipe(res);
@@ -4483,6 +4495,156 @@ app.post('/api/runs/:runId/finalize', (req, res) => {
   try { fs.unlinkSync(folderSessionFile(runId)); } catch {}
   touchTicket(ticket.id);
   res.json(ticketView(db.prepare('SELECT * FROM tickets WHERE id = ?').get(ticket.id)));
+});
+
+function normalizeResultModelPath(raw) {
+  const s = String(raw == null ? '' : raw).trim();
+  if (!s) return '';
+  const norm = s.replace(/\\/g, '/').replace(/^\.\/+/, '').replace(/\/+$/, '');
+  if (!norm || norm.length > 300 || norm.startsWith('/') || /^[A-Za-z]:/.test(norm)) return null;
+  const parts = norm.split('/');
+  if (parts.some((p) => !p || p === '.' || p === '..')) return null;
+  return parts.join('/');
+}
+
+function resultModelKind(name) {
+  const ext = path.extname(String(name || '')).slice(1).toLowerCase();
+  if (ext === 'fcstd') return 'fcstd';
+  if (ext === 'stp' || ext === 'step') return 'stp';
+  return '';
+}
+
+function findCasePath(root, rel) {
+  const parts = String(rel || '').split('/').filter(Boolean);
+  let cur = root;
+  const actual = [];
+  for (const part of parts) {
+    let entries;
+    try { entries = fs.readdirSync(cur, { withFileTypes: true }); } catch { return null; }
+    let hit = entries.find((e) => e.name === part);
+    if (!hit) {
+      const low = part.toLowerCase();
+      const matches = entries.filter((e) => e.name.toLowerCase() === low);
+      if (matches.length !== 1) return null;
+      hit = matches[0];
+    }
+    if (hit.isSymbolicLink()) return null;
+    actual.push(hit.name);
+    cur = path.join(cur, hit.name);
+  }
+  return { abs: cur, rel: actual.join('/') };
+}
+
+function resultModelInDir(runRoot, dirRel, preferredBase) {
+  const dir = dirRel ? findCasePath(runRoot, dirRel) : { abs: runRoot, rel: '' };
+  if (!dir) return null;
+  let st;
+  try { st = fs.statSync(dir.abs); } catch { return null; }
+  if (!st.isDirectory()) return null;
+  const files = [];
+  const walk = (abs, rel, depth) => {
+    if (depth > 6 || files.length >= 5000) return;
+    let entries;
+    try { entries = fs.readdirSync(abs, { withFileTypes: true }); } catch { return; }
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+    for (const e of entries) {
+      if (e.isSymbolicLink()) continue;
+      if (e.isDirectory()) walk(path.join(abs, e.name), rel ? rel + '/' + e.name : e.name, depth + 1);
+      else if (e.isFile() && resultModelKind(e.name)) files.push(rel ? rel + '/' + e.name : e.name);
+    }
+  };
+  walk(dir.abs, dir.rel, 0);
+  if (!files.length) return null;
+  const pref = String(preferredBase || '').toLowerCase();
+  const stem = pref.replace(/\.(fcstd|stp|step)$/i, '');
+  const pick = (kind) => {
+    const kindFiles = files.filter((f) => resultModelKind(f) === kind);
+    if (!kindFiles.length) return '';
+    let hit = kindFiles.find((f) => path.posix.basename(f).toLowerCase() === pref);
+    if (!hit && stem) hit = kindFiles.find((f) => path.posix.parse(f).name.toLowerCase() === stem);
+    return hit || kindFiles[0];
+  };
+  const fcstd = pick('fcstd');
+  if (fcstd) return { rel: fcstd, kind: 'fcstd' };
+  const stp = pick('stp');
+  if (stp) return { rel: stp, kind: 'stp' };
+  return null;
+}
+
+function resolveResultModel(runRoot, configured) {
+  const cfg = normalizeResultModelPath(configured);
+  if (!cfg) return null;
+  const exact = findCasePath(runRoot, cfg);
+  if (exact) {
+    let st;
+    try { st = fs.statSync(exact.abs); } catch { st = null; }
+    if (st && st.isFile()) {
+      const kind = resultModelKind(exact.rel);
+      if (kind === 'fcstd') return { rel: exact.rel, kind };
+      if (kind === 'stp') {
+        const dirRel = path.posix.dirname(exact.rel) === '.' ? '' : path.posix.dirname(exact.rel);
+        const dir = findCasePath(runRoot, dirRel);
+        if (dir) {
+          try {
+            const stem = path.posix.parse(exact.rel).name.toLowerCase();
+            const hit = fs.readdirSync(dir.abs, { withFileTypes: true }).find((e) =>
+              e.isFile() && !e.isSymbolicLink() && /\.fcstd$/i.test(e.name) && path.posix.parse(e.name).name.toLowerCase() === stem);
+            if (hit) return { rel: (dir.rel ? dir.rel + '/' : '') + hit.name, kind: 'fcstd' };
+          } catch {}
+        }
+        return { rel: exact.rel, kind };
+      }
+    } else if (st && st.isDirectory()) {
+      const found = resultModelInDir(runRoot, exact.rel, '');
+      if (found) return found;
+    }
+  }
+  const idx = cfg.lastIndexOf('/');
+  const dirRel = idx >= 0 ? cfg.slice(0, idx) : '';
+  const base = idx >= 0 ? cfg.slice(idx + 1) : cfg;
+  const dir = findCasePath(runRoot, dirRel);
+  if (dir) {
+    let st;
+    try { st = fs.statSync(dir.abs); } catch { st = null; }
+    if (st && st.isDirectory()) {
+      const found = resultModelInDir(runRoot, dir.rel, base);
+      if (found) return found;
+    }
+  }
+  // 上传目录可能多包了一层任务文件夹（或旧任务的输出子目录不同），
+  // 配置路径找不到时仍在该任务目录内找模型，FCStd 优先于 STP。
+  return resultModelInDir(runRoot, '', base);
+}
+
+app.get('/api/tickets/:id/result-model', (req, res) => {
+  const ticket = db.prepare('SELECT * FROM tickets WHERE id = ?').get(Number(req.params.id));
+  if (!ticket) return res.status(404).json({ error: '工单不存在' });
+  if (!canRead(ticket.project_id, req.user)) return deny(res);
+  const latest = db.prepare('SELECT * FROM runs WHERE ticket_id = ? ORDER BY id DESC LIMIT 1').get(ticket.id);
+  if (!latest) return res.json({ available: false, reason: '该工单还没有上传任务' });
+  const template = templateById(ticket.template_id);
+  const configured = template ? String(template.result_model_path || '') : '';
+  if (!configured) return res.json({ available: false, reason: '该工单模板未配置结果模型相对路径，请管理员在工单模板中设置' });
+  const root = path.join(DATA_DIR, latest.dir);
+  if (!fs.existsSync(root)) return res.json({ available: false, reason: '最新上传任务的资料包目录不存在' });
+  const found = resolveResultModel(root, configured);
+  if (!found) return res.json({ available: false, reason: '最新上传的任务中没有找到结果模型（FCStd/STP）' });
+  const target = safeJoin(root, found.rel);
+  let st;
+  try { st = target ? fs.lstatSync(target) : null; } catch { st = null; }
+  if (!target || !st || !st.isFile() || st.isSymbolicLink()) return res.json({ available: false, reason: '最新上传的任务中没有找到结果模型（FCStd/STP）' });
+  res.json({
+    available: true,
+    run_id: latest.id,
+    task_name: latest.task_name,
+    tested_at: latest.tested_at,
+    uploaded_by: latest.uploaded_by,
+    path: found.rel,
+    name: path.posix.basename(found.rel),
+    kind: found.kind,
+    size: st.size,
+    url: '/api/runs/' + latest.id + '/file?path=' + encodeURIComponent(found.rel) + '&inline=1',
+  });
 });
 
 app.delete('/api/runs/:runId', (req, res) => {
@@ -5241,20 +5403,45 @@ function convertStepMesh(target, key) {
   return job;
 }
 
-app.post('/api/files/step-mesh', (req, res, next) => {
+function stepMeshTargetFor(req, rawRel, rawRunId) {
+  const rel = safeRel(String(rawRel || ''));
+  if (!rel || !/\.(stp|step)$/i.test(rel)) return { error: [400, '路径非法'] };
+  const hasRun = rawRunId !== undefined && rawRunId !== null && rawRunId !== '';
+  if (hasRun) {
+    const runId = Number(rawRunId);
+    if (!Number.isInteger(runId) || runId <= 0) return { error: [400, '测试记录不存在'] };
+    const run = db.prepare('SELECT * FROM runs WHERE id = ?').get(runId);
+    if (!run) return { error: [404, '测试记录不存在'] };
+    const ticket = db.prepare('SELECT * FROM tickets WHERE id = ?').get(run.ticket_id);
+    if (!ticket) return { error: [404, '工单不存在'] };
+    if (!canRead(ticket.project_id, req.user)) return { error: [403, '没有权限'] };
+    const root = path.join(DATA_DIR, run.dir);
+    const target = safeJoin(root, rel);
+    if (!target || !fs.existsSync(target) || !fs.statSync(target).isFile()) return { error: [404, '文件不存在'] };
+    return { rel, target, runId, ticket, root };
+  }
   const fp = filePermsFor(req);
-  if (!fp.access) return deny(res, '没有文件柜访问权限');
+  if (!fp.access) return { error: [403, '没有文件柜访问权限'] };
   const root = cabinetRoot();
-  const rel = safeRel(String(req.body?.path || ''));
-  if (!rel || !/\.(stp|step)$/i.test(rel)) return res.status(400).json({ error: '路径非法' });
   const target = safeJoin(root, rel);
-  if (!target || !fs.existsSync(target) || !fs.statSync(target).isFile()) return res.status(404).json({ error: '文件不存在' });
-  const st = fs.statSync(target);
+  if (!target || !fs.existsSync(target) || !fs.statSync(target).isFile()) return { error: [404, '文件不存在'] };
+  return { rel, target, runId: null, root };
+}
+
+app.post('/api/files/step-mesh', (req, res, next) => {
+  const location = stepMeshTargetFor(req, req.body?.path, req.body?.run_id);
+  if (location.error) return res.status(location.error[0]).json({ error: location.error[1] });
+  const st = fs.statSync(location.target);
   if (st.size > 512 * 1024 * 1024) return res.status(413).json({ error: '文件超过 512MB，无法云端转换' });
-  const key = stepMeshKey(target);
+  const key = stepMeshKey(location.target);
   const started = Date.now();
-  convertStepMesh(target, key).then((meta) => {
-    auditLog(req, 'file.preview.convert', { filePath: rel, size: st.size, detail: '服务器端 STEP 三角化 ' + meta.stats.triangles + ' 面' });
+  convertStepMesh(location.target, key).then((meta) => {
+    auditLog(req, 'file.preview.convert', {
+      projectId: location.ticket ? location.ticket.project_id : undefined,
+      filePath: location.rel,
+      size: st.size,
+      detail: (location.runId ? '工单 #' + location.ticket.id + ' · ' : '') + '服务器端 STEP 三角化 ' + meta.stats.triangles + ' 面',
+    });
     res.json({ key: meta.key, meshes: meta.meshes, stats: meta.stats, bytes: meta.bytes, ms: meta.ms, waited: Date.now() - started });
   }).catch((e) => {
     if (e && e.status) return res.status(e.status).json({ error: e.message });
@@ -5263,21 +5450,26 @@ app.post('/api/files/step-mesh', (req, res, next) => {
 });
 
 app.get('/api/files/step-mesh/cache', (req, res) => {
-  const fp = filePermsFor(req);
-  if (!fp.access) return deny(res, '没有文件柜访问权限');
-  const root = cabinetRoot();
-  const rel = safeRel(String(req.query.path || ''));
-  if (!rel || !/\.(stp|step)$/i.test(rel)) return res.status(400).json({ error: '路径非法' });
-  const target = safeJoin(root, rel);
-  if (!target || !fs.existsSync(target) || !fs.statSync(target).isFile()) return res.status(404).json({ error: '文件不存在' });
-  const meta = readStepMeshMeta(stepMeshKey(target));
+  const location = stepMeshTargetFor(req, req.query.path, req.query.run_id);
+  if (location.error) return res.status(location.error[0]).json({ error: location.error[1] });
+  const meta = readStepMeshMeta(stepMeshKey(location.target));
   if (!meta) return res.json({ available: false });
   res.json({ available: true, key: meta.key, meshes: meta.meshes, stats: meta.stats, bytes: meta.bytes });
 });
 
 app.get('/api/files/step-mesh/:key.bin', (req, res) => {
-  const fp = filePermsFor(req);
-  if (!fp.access) return deny(res, '没有文件柜访问权限');
+  const rawRunId = req.query.run_id;
+  if (rawRunId !== undefined && rawRunId !== '') {
+    const runId = Number(rawRunId);
+    const run = Number.isInteger(runId) && runId > 0 ? db.prepare('SELECT * FROM runs WHERE id = ?').get(runId) : null;
+    if (!run) return res.status(404).json({ error: '测试记录不存在' });
+    const ticket = db.prepare('SELECT * FROM tickets WHERE id = ?').get(run.ticket_id);
+    if (!ticket) return res.status(404).json({ error: '工单不存在' });
+    if (!canRead(ticket.project_id, req.user)) return deny(res);
+  } else {
+    const fp = filePermsFor(req);
+    if (!fp.access) return deny(res, '没有文件柜访问权限');
+  }
   const key = String(req.params.key || '');
   if (!/^[a-f0-9]{20}$/.test(key)) return res.status(400).json({ error: '标识非法' });
   const binPath = path.join(STEP_MESH_DIR, key + '.bin');
