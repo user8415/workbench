@@ -731,6 +731,72 @@ const app = createApp({
         { key: 'mentioned', label: '@我的', count: c.mentioned || 0 },
       ];
     },
+    forumSortOptions() {
+      return [
+        { value: 'latest', label: '最新回复' },
+        { value: 'new', label: '最新发布' },
+        { value: 'hot', label: '最热' },
+      ];
+    },
+    forumComposerCategoryOptions() {
+      const out = [
+        { value: 'discuss', label: '讨论' },
+        { value: 'help', label: '求助' },
+        { value: 'share', label: '分享' },
+      ];
+      if (this.profile && this.profile.is_admin) out.push({ value: 'announcement', label: '公告' });
+      return out;
+    },
+    forumPickerProjectOptions() {
+      return [{ value: '', label: '全部项目' }].concat(
+        (this.forumTicketOptions.projects || []).map((p) => ({ value: p.id, label: p.name })),
+      );
+    },
+    forumPickerTemplateSelectOptions() {
+      return [{ value: '', label: '全部模板' }].concat(
+        this.forumPickerTemplateOptions.map((t) => ({ value: t.id, label: t.name })),
+      );
+    },
+    forumPickerStatusOptions() {
+      return [
+        { value: '', label: '全部状态' },
+        { value: 'rework', label: '待修改' },
+        { value: 'rework_1', label: '待修改 · 一级' },
+        { value: 'rework_2', label: '待修改 · 二级' },
+        { value: 'rework_3', label: '待修改 · 三级' },
+        { value: 'testing', label: '待测试' },
+        { value: 'feedback', label: '工艺已反馈' },
+        { value: 'done', label: '已完成' },
+      ];
+    },
+    forumPickerAssigneeOptions() {
+      const out = [
+        { value: '', label: '全部指派人' },
+        { value: 'me', label: '我负责的' },
+        { value: 'unassigned', label: '未指派' },
+      ];
+      for (const m of this.forumPickerMemberOptions) {
+        out.push({ value: m.username, label: m.display_name || this.dn(m.username) });
+      }
+      return out;
+    },
+    forumPickerWorkpieceOptions() {
+      return [{ value: '', label: '全部工件名' }].concat(
+        (this.forumTicketOptions.workpiece_types || []).map((w) => ({ value: w, label: w })),
+      );
+    },
+    forumPickerOperationOptions() {
+      return [{ value: '', label: '全部工序' }].concat(
+        (this.forumTicketOptions.operation_ids || []).map((o) => ({ value: o, label: o })),
+      );
+    },
+    forumPickerSortOptions() {
+      return [
+        { value: 'recent', label: '最近测试' },
+        { value: 'created', label: '最新创建' },
+        { value: 'mine', label: '我负责优先' },
+      ];
+    },
     forumPageCount() {
       return Math.max(1, Math.ceil(this.forumTotal / this.forumPageSize));
     },

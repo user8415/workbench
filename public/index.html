@@ -38,6 +38,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/liquid-components.css?v=20261214p9">
 <link rel="stylesheet" href="/liquid-dark.css?v=20261214d5">
 <link rel="stylesheet" href="/code-stats.css?v=20261215c12">
+<link rel="stylesheet" href="/forum-liquid.css?v=20261215g1">
 </head>
 <body>
 <div class="bg"><div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div><div class="orb o4"></div><div class="caustic"></div><div class="grain"></div></div>
@@ -1236,11 +1237,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                     <input v-model="forumSearch" placeholder="搜索标题、正文、作者、关联工单" @input="scheduleForumSearch">
                     <button v-if="forumSearch" type="button" title="清除搜索" @click="forumSearch=''; scheduleForumSearch()">×</button>
                   </div>
-                  <select v-model="forumSort" class="forum-sort" @change="changeForumSort">
-                    <option value="latest">最新回复</option>
-                    <option value="new">最新发布</option>
-                    <option value="hot">最热</option>
-                  </select>
+                  <ui-select v-model="forumSort" class="forum-sort-ui" size="sm" :options="forumSortOptions" :menu-min-width="132" @change="changeForumSort"></ui-select>
                 </div>
               </div>
               <div class="forum-scroll">
@@ -2611,12 +2608,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
       </div>
       <div class="forum-form">
         <div class="forum-form-row">
-          <select v-model="forumThreadCategory" class="forum-input forum-catselect">
-            <option value="discuss">讨论</option>
-            <option value="help">求助</option>
-            <option value="share">分享</option>
-            <option v-if="profile && profile.is_admin" value="announcement">公告</option>
-          </select>
+          <ui-select v-model="forumThreadCategory" class="forum-cat-ui" :options="forumComposerCategoryOptions" :menu-min-width="160"></ui-select>
           <input v-model="forumThreadTitle" class="forum-input" maxlength="120" placeholder="标题（最多 120 字）">
         </div>
         <div class="forum-editor-wrap">
@@ -2656,44 +2648,14 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
         <button type="button" class="forum-modal-x" title="关闭" @click="closeForumTicketPicker">×</button>
       </div>
       <div class="forum-picker-filters">
-        <select v-model="forumTicketPicker.project_id" class="forum-input" @change="changeForumTicketProject">
-          <option value="">全部项目</option>
-          <option v-for="p in forumTicketOptions.projects" :key="p.id" :value="p.id">{{ p.name }}</option>
-        </select>
+        <ui-select v-model="forumTicketPicker.project_id" class="forum-picker-ui" :options="forumPickerProjectOptions" @change="changeForumTicketProject"></ui-select>
         <input v-model="forumTicketPicker.q" class="forum-input forum-picker-q" placeholder="关键词 / #T-编号" @input="scheduleForumTicketSearch">
-        <select v-model="forumTicketPicker.template_id" class="forum-input" @change="changeForumTicketFilter">
-          <option value="">全部模板</option>
-          <option v-for="t in forumPickerTemplateOptions" :key="t.id + '-' + t.project_id" :value="t.id">{{ t.name }}</option>
-        </select>
-        <select v-model="forumTicketPicker.status" class="forum-input" @change="changeForumTicketFilter">
-          <option value="">全部状态</option>
-          <option value="rework">待修改</option>
-          <option value="rework_1">待修改 · 一级</option>
-          <option value="rework_2">待修改 · 二级</option>
-          <option value="rework_3">待修改 · 三级</option>
-          <option value="testing">待测试</option>
-          <option value="feedback">工艺已反馈</option>
-          <option value="done">已完成</option>
-        </select>
-        <select v-model="forumTicketPicker.assignee" class="forum-input" @change="changeForumTicketFilter">
-          <option value="">全部指派人</option>
-          <option value="me">我负责的</option>
-          <option value="unassigned">未指派</option>
-          <option v-for="m in forumPickerMemberOptions" :key="m.username" :value="m.username">{{ m.display_name || dn(m.username) }}</option>
-        </select>
-        <select v-model="forumTicketPicker.workpiece_type" class="forum-input" @change="changeForumTicketFilter">
-          <option value="">全部工件名</option>
-          <option v-for="w in forumTicketOptions.workpiece_types" :key="w" :value="w">{{ w }}</option>
-        </select>
-        <select v-model="forumTicketPicker.operation_id" class="forum-input" @change="changeForumTicketFilter">
-          <option value="">全部工序</option>
-          <option v-for="o in forumTicketOptions.operation_ids" :key="o" :value="o">{{ o }}</option>
-        </select>
-        <select v-model="forumTicketPicker.sort" class="forum-input" @change="changeForumTicketFilter">
-          <option value="recent">最近测试</option>
-          <option value="created">最新创建</option>
-          <option value="mine">我负责优先</option>
-        </select>
+        <ui-select v-model="forumTicketPicker.template_id" class="forum-picker-ui" :options="forumPickerTemplateSelectOptions" @change="changeForumTicketFilter"></ui-select>
+        <ui-select v-model="forumTicketPicker.status" class="forum-picker-ui" :options="forumPickerStatusOptions" @change="changeForumTicketFilter"></ui-select>
+        <ui-select v-model="forumTicketPicker.assignee" class="forum-picker-ui" :options="forumPickerAssigneeOptions" @change="changeForumTicketFilter"></ui-select>
+        <ui-select v-model="forumTicketPicker.workpiece_type" class="forum-picker-ui" :options="forumPickerWorkpieceOptions" @change="changeForumTicketFilter"></ui-select>
+        <ui-select v-model="forumTicketPicker.operation_id" class="forum-picker-ui" :options="forumPickerOperationOptions" @change="changeForumTicketFilter"></ui-select>
+        <ui-select v-model="forumTicketPicker.sort" class="forum-picker-ui" :options="forumPickerSortOptions" @change="changeForumTicketFilter"></ui-select>
       </div>
       <div class="forum-picker-list">
         <div v-if="forumTicketPicker.loading" class="forum-empty">正在检索工单…</div>
@@ -2770,7 +2732,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/worklog.js?v=20261214w11"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-  <script src="/app.js?v=20261215c8"></script>
+  <script src="/app.js?v=20261215c9"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-lens.js?v=20261212ll18"></script>
 <script src="/liquid-components.js?v=20261212p3"></script>
