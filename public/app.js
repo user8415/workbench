@@ -644,7 +644,7 @@ const app = createApp({
         { id: 'proposer', kind: 'proposer', label: '提出人', sortKey: 'proposer', sortable: true, style: { width: '112px' } },
         { id: 'assignee', kind: 'assignee', label: '指派人', sortKey: 'assignee', sortable: true, style: { width: '112px' } },
         { id: 'status', kind: 'status', label: '状态', sortKey: 'status', sortable: true, style: { width: '124px' } },
-        { id: 'actions', kind: 'actions', label: '操作', style: { width: '220px' } },
+        { id: 'actions', kind: 'actions', label: '操作', style: { width: '280px' } },
       );
       return cols;
     },
@@ -5370,9 +5370,11 @@ const app = createApp({
     isOfficePreview(type) {
       return ['word', 'excel', 'slides', 'drawing'].includes(type);
     },
-    async previewLatestResult() {
+    async previewLatestResult(ticket) {
+      const ticketId = Number((ticket && ticket.id) || (this.detail && this.detail.id) || 0);
+      if (!ticketId) return;
       try {
-        const meta = await this.api('/api/tickets/' + this.detail.id + '/result-model');
+        const meta = await this.api('/api/tickets/' + ticketId + '/result-model');
         if (!meta || !meta.available) {
           await this.openDialog({
             mode: 'alert',

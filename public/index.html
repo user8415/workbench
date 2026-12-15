@@ -23,7 +23,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/styles.css?v=20261204y2">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261215y2">
+<link rel="stylesheet" href="/custom.css?v=20261215y3">
 <link rel="stylesheet" href="/messages.css?v=20261204m2">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
@@ -260,7 +260,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
               <span class="qcount">{{ total }} 条</span>
             </div>
             <div class="tablewrap">
-              <table class="ticket-table" :style="{ minWidth: (ticketFields.length * 130 + 640) + 'px' }">
+              <table class="ticket-table" :style="{ minWidth: (ticketFields.length * 130 + 700) + 'px' }">
                 <thead><tr>
                   <th v-for="col in tableColumns" :key="col.id" :class="{sortable:col.sortable, draggable:col.kind!=='actions', dragging:dragColId===col.id, dragover:dragOverColId===col.id}" :style="col.style" :draggable="col.kind!=='actions'" @click="onHeaderClick(col)" @dragstart="startColumnDrag(col,$event)" @dragover.prevent="overColumn(col)" @dragleave="leaveColumn(col)" @drop.prevent="dropColumn(col)" @dragend="endColumnDrag" :title="col.kind!=='actions' ? '拖动可调整列顺序（所有成员共享）' : ''">
                     <i v-if="col.kind!=='actions'" class="colgrip" aria-hidden="true"></i>
@@ -300,7 +300,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                           <ui-select class="status-ui" size="xs" :model-value="t.status" :options="statusOptionsFor(t)" :disabled="!statusEditable(t)" @click.stop @change="changeStatus(t, $event)"></ui-select>
                         </template>
                         <template v-else-if="col.kind==='actions'">
-                          <button v-if="canWriteProject" class="linkbtn" @click.stop="openUpdate(t)">更新资料包</button><button class="linkbtn muted" style="margin-left:12px" @click.stop="openDetail(t)">详情</button><button v-if="canWriteProject" class="ticket-del" style="margin-left:10px" @click.stop="deleteTicket(t)" title="删除工单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M7 7l1 13h8l1-13"/><path d="M10 11v5M14 11v5"/></svg>删除</button>
+                          <button v-if="canWriteProject" class="linkbtn" @click.stop="openUpdate(t)">更新资料包</button><button class="linkbtn" style="margin-left:12px" title="预览最新任务的结果模型" @click.stop="previewLatestResult(t)">预览</button><button class="linkbtn muted" style="margin-left:12px" @click.stop="openDetail(t)">详情</button><button v-if="canWriteProject" class="ticket-del" style="margin-left:10px" @click.stop="deleteTicket(t)" title="删除工单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M7 7l1 13h8l1-13"/><path d="M10 11v5M14 11v5"/></svg>删除</button>
                         </template>
                       </td>
                     </tr>
@@ -2483,7 +2483,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/worklog.js?v=20261214w11"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-  <script src="/app.js?v=20261215c4"></script>
+  <script src="/app.js?v=20261215c5"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-lens.js?v=20261212ll18"></script>
 <script src="/liquid-components.js?v=20261212p3"></script>

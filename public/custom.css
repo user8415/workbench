@@ -2075,3 +2075,8 @@ html.light .rework-count{background:#fef3c7;color:#b45309}
   .aging-row{grid-template-columns:minmax(0,1fr) 86px 96px 68px;gap:8px;padding-left:8px;padding-right:8px}
   .summary-dashboard > .sum-aging{grid-column:auto}
 }
+
+/* 工单列表行操作：四个操作保持单行 */
+.ticket-table td:last-child{white-space:nowrap!important}
+.ticket-table td:last-child .linkbtn.linkbtn{padding:0 6px!important;margin-left:2px!important;white-space:nowrap}
+.ticket-table td:last-child .ticket-del{margin-left:6px!important}
