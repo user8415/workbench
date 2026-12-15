@@ -34,18 +34,21 @@ module.exports = function registerForum(app, deps) {
       body TEXT NOT NULL DEFAULT '',
       category TEXT NOT NULL DEFAULT 'discuss',
       author TEXT NOT NULL,
+      anonymous INTEGER NOT NULL DEFAULT 0,
       mentions TEXT NOT NULL DEFAULT '[]',
       pinned INTEGER NOT NULL DEFAULT 0,
       locked INTEGER NOT NULL DEFAULT 0,
       reply_count INTEGER NOT NULL DEFAULT 0,
       last_reply_at TEXT,
       last_reply_by TEXT NOT NULL DEFAULT '',
+      last_reply_anonymous INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS forum_replies (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       thread_id INTEGER NOT NULL,
       author TEXT NOT NULL,
+      anonymous INTEGER NOT NULL DEFAULT 0,
       body TEXT NOT NULL DEFAULT '',
       mentions TEXT NOT NULL DEFAULT '[]',
       created_at TEXT NOT NULL
@@ -64,6 +67,13 @@ module.exports = function registerForum(app, deps) {
     CREATE INDEX IF NOT EXISTS idx_forum_thread_tickets_thread ON forum_thread_tickets(thread_id);
     CREATE INDEX IF NOT EXISTS idx_forum_thread_tickets_ticket ON forum_thread_tickets(ticket_id);
   `);
+  const ensureColumn = (table, column, ddl) => {
+    const columns = db.prepare(`PRAGMA table_info(${table})`).all();
+    if (!columns.some((row) => row.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
+  };
+  ensureColumn('forum_threads', 'anonymous', 'anonymous INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('forum_threads', 'last_reply_anonymous', 'last_reply_anonymous INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('forum_replies', 'anonymous', 'anonymous INTEGER NOT NULL DEFAULT 0');
 
   const cleanText = (value, max) => String(value == null ? '' : value)
     .replace(/\r\n?/g, '\n')
@@ -76,6 +86,7 @@ module.exports = function registerForum(app, deps) {
     const n = Number(value);
     return Number.isInteger(n) && n > 0 ? n : 0;
   };
+  const boolFlag = (value) => value === true || value === 1 || value === '1' || value === 'true';
   const deny = (res, message = '没有权限') => res.status(403).json({ error: message });
   const jsonArray = (text) => {
     try {
@@ -147,41 +158,47 @@ module.exports = function registerForum(app, deps) {
   function threadBrief(row, user) {
     const mentions = jsonArray(row.mentions);
     const excerpt = String(row.body || '').replace(/\s+/g, ' ').trim().slice(0, 150);
+    const anonymous = !!row.anonymous;
+    const lastReplyAnonymous = !!row.last_reply_anonymous;
     return {
       id: row.id,
       title: row.title,
       excerpt,
       category: row.category,
       category_label: categoryLabel(row.category),
-      author: row.author,
-      author_name: displayNameFor(row.author),
+      author: anonymous ? 'anonymous' : row.author,
+      author_name: anonymous ? '匿名用户' : displayNameFor(row.author),
+      anonymous,
       mentions,
       pinned: !!row.pinned,
       locked: !!row.locked,
       reply_count: row.reply_count || 0,
       last_reply_at: row.last_reply_at || '',
-      last_reply_by: row.last_reply_by || '',
-      last_reply_by_name: row.last_reply_by ? displayNameFor(row.last_reply_by) : '',
+      last_reply_by: lastReplyAnonymous ? 'anonymous' : (row.last_reply_by || ''),
+      last_reply_by_name: lastReplyAnonymous ? '匿名用户' : (row.last_reply_by ? displayNameFor(row.last_reply_by) : ''),
       created_at: row.created_at,
       mine: row.author === user,
     };
   }
 
-  function replyView(row) {
+  function replyView(row, user) {
+    const anonymous = !!row.anonymous;
     return {
       id: row.id,
-      author: row.author,
-      author_name: displayNameFor(row.author),
+      author: anonymous ? 'anonymous' : row.author,
+      author_name: anonymous ? '匿名用户' : displayNameFor(row.author),
+      anonymous,
       body: row.body || '',
       mentions: jsonArray(row.mentions),
       created_at: row.created_at,
+      mine: row.author === user,
     };
   }
 
   function threadDetail(row, req) {
     const tickets = threadTickets(row.id, req);
     const replies = db.prepare('SELECT * FROM forum_replies WHERE thread_id = ? ORDER BY created_at ASC, id ASC').all(row.id)
-      .map(replyView);
+      .map((reply) => replyView(reply, req.user));
     return {
       ...threadBrief(row, req.user),
       body: row.body || '',
@@ -224,7 +241,9 @@ module.exports = function registerForum(app, deps) {
 
   function notifyThreadAudience(threadRow, req, linkedRows, extra = {}) {
     const actor = req.user;
-    const actorName = displayNameFor(actor);
+    const anonymous = extra.anonymous !== undefined ? !!extra.anonymous : !!threadRow.anonymous;
+    const actorName = anonymous ? '匿名用户' : displayNameFor(actor);
+    const messageActor = anonymous ? 'anonymous' : actor;
     const target = linkTarget(firstLinkedTicket(threadRow.id, req) || {});
     const title = '系统论坛 · ' + String(threadRow.title).slice(0, 100);
     const notified = new Set();
@@ -234,7 +253,7 @@ module.exports = function registerForum(app, deps) {
       if (username === actor || notified.has(username)) continue;
       notified.add(username);
       notifyForum(username, {
-        actor,
+        actor: messageActor,
         type: 'mention',
         title,
         body: `${actorName} 在帖子《${threadRow.title}》${extra.reply ? '的回复' : ''}中提到了你：${String(bodyText || '').replace(/\s+/g, ' ').slice(0, 160)}`,
@@ -253,7 +272,7 @@ module.exports = function registerForum(app, deps) {
       if (threadRow.author !== actor && !notified.has(threadRow.author)) {
         notified.add(threadRow.author);
         notifyForum(threadRow.author, {
-          actor,
+          actor: messageActor,
           type: 'reply',
           title,
           body: `${actorName} 回复了你的帖子《${threadRow.title}》：${String(bodyText || '').replace(/\s+/g, ' ').slice(0, 160)}`,
@@ -286,7 +305,7 @@ module.exports = function registerForum(app, deps) {
         if (notified.has(username)) continue;
         notified.add(username);
         notifyForum(username, {
-          actor,
+          actor: messageActor,
           type: 'linked',
           title,
           body: `${actorName} 发布了帖子《${threadRow.title}》，关联了你负责或提出的工单：${labels.slice(0, 3).join('、')}`,
@@ -404,8 +423,9 @@ module.exports = function registerForum(app, deps) {
       const like = '%' + escapeLike(q) + '%';
       const ticketThreadIds = matchingThreadIdsByTicket(q, req);
       const inSql = sqlIn(ticketThreadIds);
-      let condition = `t.title LIKE ? ESCAPE '!' OR t.body LIKE ? ESCAPE '!' OR t.author LIKE ? ESCAPE '!'
-        OR EXISTS (SELECT 1 FROM user_names un WHERE un.username = t.author AND un.display_name LIKE ? ESCAPE '!')
+      let condition = `t.title LIKE ? ESCAPE '!' OR t.body LIKE ? ESCAPE '!'
+        OR (t.anonymous = 0 AND (t.author LIKE ? ESCAPE '!'
+          OR EXISTS (SELECT 1 FROM user_names un WHERE un.username = t.author AND un.display_name LIKE ? ESCAPE '!')))
         OR EXISTS (SELECT 1 FROM forum_replies fr WHERE fr.thread_id = t.id AND fr.body LIKE ? ESCAPE '!')`;
       args.push(like, like, like, like, like);
       if (inSql.sql) {
@@ -466,14 +486,16 @@ module.exports = function registerForum(app, deps) {
     const linkedRows = resolveLinkedTickets(req.body?.tickets ?? req.body?.ticket_ids, req);
     if (linkedRows === null) return res.status(400).json({ error: '关联工单不存在或没有权限' });
     const mentions = mentionUsernames(title + '\n' + body);
+    const anonymous = boolFlag(req.body?.anonymous);
     const now = nowIso();
     let threadId = 0;
     try {
       db.exec('BEGIN');
       const r = db.prepare(`INSERT INTO forum_threads
-        (title, body, category, author, mentions, pinned, locked, reply_count, last_reply_at, last_reply_by, created_at)
-        VALUES (?, ?, ?, ?, ?, 0, 0, 0, ?, ?, ?)`)
-        .run(title, body, category, req.user, JSON.stringify(mentions), now, req.user, now);
+        (title, body, category, author, anonymous, mentions, pinned, locked, reply_count, last_reply_at, last_reply_by, last_reply_anonymous, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0, ?, ?, ?, ?)`)
+        .run(title, body, category, req.user, anonymous ? 1 : 0, JSON.stringify(mentions), now,
+          anonymous ? 'anonymous' : req.user, anonymous ? 1 : 0, now);
       threadId = Number(r.lastInsertRowid);
       const insertLink = db.prepare('INSERT INTO forum_thread_tickets (thread_id, ticket_id, project_id, created_at) VALUES (?, ?, ?, ?)');
       for (const ticket of linkedRows) insertLink.run(threadId, ticket.id, ticket.project_id, now);
@@ -485,7 +507,7 @@ module.exports = function registerForum(app, deps) {
     }
     const row = db.prepare('SELECT * FROM forum_threads WHERE id = ?').get(threadId);
     auditLog(req, 'forum.thread.create', { detail: '帖子 #' + threadId + ' · ' + title });
-    notifyThreadAudience(row, req, linkedRows, { mentions, created_at: now });
+    notifyThreadAudience(row, req, linkedRows, { mentions, created_at: now, anonymous });
     res.json({ ok: true, thread: threadDetail(row, req) });
   });
 
@@ -498,15 +520,16 @@ module.exports = function registerForum(app, deps) {
     const body = cleanText(req.body?.body, 10000);
     if (!body) return res.status(400).json({ error: '请输入回复内容' });
     const mentions = mentionUsernames(body);
+    const anonymous = boolFlag(req.body?.anonymous);
     const now = nowIso();
     let replyId = 0;
     try {
       db.exec('BEGIN');
-      const r = db.prepare('INSERT INTO forum_replies (thread_id, author, body, mentions, created_at) VALUES (?, ?, ?, ?, ?)')
-        .run(id, req.user, body, JSON.stringify(mentions), now);
+      const r = db.prepare('INSERT INTO forum_replies (thread_id, author, anonymous, body, mentions, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(id, req.user, anonymous ? 1 : 0, body, JSON.stringify(mentions), now);
       replyId = Number(r.lastInsertRowid);
-      db.prepare('UPDATE forum_threads SET reply_count = reply_count + 1, last_reply_at = ?, last_reply_by = ? WHERE id = ?')
-        .run(now, req.user, id);
+      db.prepare('UPDATE forum_threads SET reply_count = reply_count + 1, last_reply_at = ?, last_reply_by = ?, last_reply_anonymous = ? WHERE id = ?')
+        .run(now, anonymous ? 'anonymous' : req.user, anonymous ? 1 : 0, id);
       db.exec('COMMIT');
     } catch (e) {
       try { db.exec('ROLLBACK'); } catch {}
@@ -516,8 +539,8 @@ module.exports = function registerForum(app, deps) {
     const fresh = db.prepare('SELECT * FROM forum_threads WHERE id = ?').get(id);
     const reply = db.prepare('SELECT * FROM forum_replies WHERE id = ?').get(replyId);
     auditLog(req, 'forum.reply.create', { detail: '帖子 #' + id + ' · 回复 #' + replyId });
-    notifyThreadAudience(fresh, req, [], { reply: true, reply_id: replyId, mentions, body: reply.body, created_at: now });
-    res.json({ ok: true, reply: replyView(reply), thread: threadDetail(fresh, req) });
+    notifyThreadAudience(fresh, req, [], { reply: true, reply_id: replyId, mentions, body: reply.body, created_at: now, anonymous });
+    res.json({ ok: true, reply: replyView(reply, req.user), thread: threadDetail(fresh, req) });
   });
 
   app.patch('/api/forum/threads/:id', (req, res) => {

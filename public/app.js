@@ -210,11 +210,13 @@ const app = createApp({
       forumSelected: null,
       forumDetailLoading: false,
       forumReplyBody: '',
+      forumReplyAnonymous: false,
       forumReplySubmitting: false,
       forumReturnView: 'tickets',
       forumThreadTitle: '',
       forumThreadBody: '',
       forumThreadCategory: 'discuss',
+      forumThreadAnonymous: false,
       forumThreadTickets: [],
       forumComposerOpen: false,
       forumPosting: false,
@@ -1529,6 +1531,7 @@ const app = createApp({
     },
     dn(username) {
       if (!username) return '';
+      if (username === 'anonymous') return '匿名用户';
       return this.displayNames[username] || username;
     },
     dnInitial(username) {
@@ -2265,6 +2268,7 @@ const app = createApp({
       this.view = 'forum';
       this.forumSelected = null;
       this.forumReplyBody = '';
+      this.forumReplyAnonymous = false;
       await this.loadForumThreads(this.forumLoaded ? this.forumPage : 1, true);
     },
     closeForum() {
@@ -2272,6 +2276,7 @@ const app = createApp({
       this.view = back === 'detail' && !this.detail ? 'tickets' : back;
       this.forumSelected = null;
       this.forumReplyBody = '';
+      this.forumReplyAnonymous = false;
       this.closeForumMention();
     },
     async loadForumThreads(page = 1, silent = false) {
@@ -2324,6 +2329,7 @@ const app = createApp({
       if (!t) return;
       this.forumSelected = t;
       this.forumReplyBody = '';
+      this.forumReplyAnonymous = false;
       this.closeForumMention();
       this.forumDetailLoading = true;
       try {
@@ -2346,6 +2352,7 @@ const app = createApp({
       this.notifOpen = false;
       this.forumSelected = null;
       this.forumReplyBody = '';
+      this.forumReplyAnonymous = false;
       this.forumDetailLoading = true;
       try {
         const res = await this.api('/api/forum/threads/' + threadId);
@@ -2437,6 +2444,7 @@ const app = createApp({
       this.forumThreadTitle = '';
       this.forumThreadBody = '';
       this.forumThreadCategory = 'discuss';
+      this.forumThreadAnonymous = false;
       this.forumThreadTickets = [];
       this.forumComposerOpen = true;
       this.closeForumMention();
@@ -2462,10 +2470,12 @@ const app = createApp({
             title,
             body,
             category: this.forumThreadCategory,
+            anonymous: !!this.forumThreadAnonymous,
             tickets: this.forumThreadTickets.map((t) => t.id),
           }),
         });
         this.forumComposerOpen = false;
+        this.forumThreadAnonymous = false;
         this.forumThreadTickets = [];
         this.forumSelected = res.thread || null;
         this.forumReplyBody = '';
@@ -2492,10 +2502,11 @@ const app = createApp({
         const res = await this.api('/api/forum/threads/' + this.forumSelected.id + '/replies', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ body }),
+          body: JSON.stringify({ body, anonymous: !!this.forumReplyAnonymous }),
         });
         this.forumSelected = res.thread || this.forumSelected;
         this.forumReplyBody = '';
+        this.forumReplyAnonymous = false;
         this.closeForumMention();
         await this.loadForumThreads(this.forumPage, true);
         this.toastMsg('回复成功');

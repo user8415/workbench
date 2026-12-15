@@ -195,6 +195,57 @@ async function run() {
   r = await api('/api/forum/threads?sort=new', BOB_RAW);
   assert(r.status === 200 && r.body.sort === 'new', '最新发布排序失败');
 
+  // 匿名发帖：前台作者信息隐藏；数据库保留真实作者；不能按作者名搜到
+  r = await api('/api/forum/threads', ALICE_RAW, json('POST', {
+    title: '匿名讨论', body: '匿名内容不应该带作者信息', category: 'discuss', anonymous: true,
+  }));
+  assert(r.status === 200 && r.body.thread, '匿名发帖失败：' + r.status + ' ' + JSON.stringify(r.body));
+  const anonThread = r.body.thread;
+  assert(anonThread.anonymous === true && anonThread.author === 'anonymous' && anonThread.author_name === '匿名用户', '匿名发帖作者未隐藏：' + JSON.stringify(anonThread));
+  assert(anonThread.mine === true, '匿名发帖未出现在我的帖子');
+  const anonAuthorLeak = JSON.stringify({
+    author: anonThread.author,
+    author_name: anonThread.author_name,
+    last_reply_by: anonThread.last_reply_by,
+    last_reply_by_name: anonThread.last_reply_by_name,
+  });
+  assert(!anonAuthorLeak.includes('smoke-alice'), '匿名发帖响应泄露作者：' + anonAuthorLeak);
+  const anonThreadRow = db.prepare('SELECT author, anonymous FROM forum_threads WHERE id = ?').get(anonThread.id);
+  assert(anonThreadRow.author === 'smoke-alice' && anonThreadRow.anonymous === 1, '匿名发帖未保留真实作者');
+  r = await api('/api/forum/threads?filter=mine', ALICE_RAW);
+  assert(r.status === 200 && (r.body.items || []).some((t) => t.id === anonThread.id), '匿名帖子不在「我的帖子」中');
+  r = await api('/api/forum/threads?q=smoke-alice', BOB_RAW);
+  assert(r.status === 200 && !(r.body.items || []).some((t) => t.id === anonThread.id), '按作者名搜索泄露匿名帖子');
+  r = await api('/api/forum/threads/' + anonThread.id, ADMIN_RAW);
+  assert(r.status === 200 && r.body.anonymous === true && r.body.author === 'anonymous' && r.body.author_name === '匿名用户', '管理员读取匿名帖子泄露作者');
+
+  // 匿名评论：回复和帖子最后回复人隐藏；消息中心不泄露真实作者
+  r = await api('/api/forum/threads', BOB_RAW, json('POST', {
+    title: '普通帖子', body: '用于测试匿名评论', category: 'discuss',
+  }));
+  assert(r.status === 200, '创建普通帖子失败');
+  const normalThread = r.body.thread;
+  r = await api('/api/forum/threads/' + normalThread.id + '/replies', ALICE_RAW, json('POST', {
+    body: '匿名评论内容', anonymous: true,
+  }));
+  assert(r.status === 200 && r.body.reply, '匿名评论失败：' + r.status + ' ' + JSON.stringify(r.body));
+  assert(r.body.reply.anonymous === true && r.body.reply.author === 'anonymous' && r.body.reply.author_name === '匿名用户', '匿名评论作者未隐藏：' + JSON.stringify(r.body.reply));
+  assert(r.body.thread.last_reply_by === 'anonymous' && r.body.thread.last_reply_by_name === '匿名用户', '匿名评论的最后回复人泄露：' + JSON.stringify(r.body.thread));
+  const anonReplyRow = db.prepare('SELECT author, anonymous FROM forum_replies WHERE id = ?').get(r.body.reply.id);
+  assert(anonReplyRow.author === 'smoke-alice' && anonReplyRow.anonymous === 1, '匿名评论未保留真实作者');
+  const replyNotice = db.prepare("SELECT * FROM messages WHERE username = ? AND category = 'forum' AND type = 'reply' AND target_id = ? ORDER BY id DESC LIMIT 1")
+    .get('smoke-bob', String(normalThread.id));
+  assert(replyNotice && replyNotice.actor === 'anonymous' && replyNotice.body.includes('匿名用户') && !replyNotice.body.includes('smoke-alice'), '匿名评论消息通知泄露作者：' + JSON.stringify(replyNotice));
+  r = await api('/api/forum/threads/' + normalThread.id + '/replies', ALICE_RAW, json('POST', {
+    body: '匿名评论 @smoke-bob 请看', anonymous: true,
+  }));
+  assert(r.status === 200, '带 @ 的匿名评论失败：' + r.status);
+  const anonMentionNotice = db.prepare("SELECT * FROM messages WHERE username = ? AND category = 'forum' AND type = 'mention' AND target_id = ? ORDER BY id DESC LIMIT 1")
+    .get('smoke-bob', String(normalThread.id));
+  assert(anonMentionNotice && anonMentionNotice.actor === 'anonymous' && anonMentionNotice.body.includes('匿名用户') && !anonMentionNotice.body.includes('smoke-alice'), '匿名评论 @ 通知泄露作者：' + JSON.stringify(anonMentionNotice));
+  r = await api('/api/forum/threads/' + normalThread.id, BOB_RAW);
+  assert(r.status === 200 && r.body.replies.every((reply) => !reply.author || !reply.author.includes('smoke-alice')), '帖子详情泄露匿名评论作者');
+
   // 关联第二项目工单 + 项目权限
   r = await api('/api/forum/threads', ALICE_RAW, json('POST', {
     title: '项目二工单讨论', body: '项目二工单 PART-B OP20', category: 'help', tickets: [ticket2Id],

@@ -476,3 +476,37 @@ html.light .forum-modal-mask { background: rgba(13,34,51,.28); }
   .forum-composer .forum-modal-head { padding: 16px 16px 12px; }
   .forum-composer .forum-modal-foot { padding: 12px 16px; }
 }
+
+/* ── 匿名发帖 / 匿名评论 ── */
+.forum-avatar.anonymous, .forum-reply-avatar.anonymous {
+  background: linear-gradient(135deg, #64748b 0%, #334155 100%);
+  border-color: rgba(255,255,255,.4);
+  box-shadow: 0 2px 8px rgba(51,65,85,.28), inset 0 1px 0 rgba(255,255,255,.2);
+}
+.forum-author.anonymous, .forum-reply-meta b.anonymous {
+  color: var(--ink2);
+  font-weight: 600;
+}
+.forum-anon-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink2);
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+.forum-anon-toggle:hover { color: var(--ink); }
+.forum-anon-toggle input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  min-width: 15px;
+  margin: 0;
+  padding: 0;
+  flex: 0 0 15px;
+  accent-color: #0ea5e9;
+  cursor: pointer;
+}
+.forum-reply-actions .forum-anon-toggle { margin-right: auto; }
