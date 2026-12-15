@@ -37,8 +37,8 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/liquid-controls.css?v=20261212c3">
 <link rel="stylesheet" href="/liquid-components.css?v=20261214p9">
 <link rel="stylesheet" href="/liquid-dark.css?v=20261214d5">
-<link rel="stylesheet" href="/code-stats.css?v=20261215c12">
-<link rel="stylesheet" href="/forum-liquid.css?v=20261215g1">
+<link rel="stylesheet" href="/code-stats.css?v=20261215c13">
+<link rel="stylesheet" href="/forum-liquid.css?v=20261215g2">
 <link rel="stylesheet" href="/admin-liquid.css?v=20261215a2">
 </head>
 <body>
@@ -395,8 +395,8 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
           <div class="panel glass cstats-panel">
             <div class="cstats-head">
               <div class="cstats-title"><b>代码贡献</b><span>{{ codeStats && codeStats.repo ? codeStats.repo : 'Gogs 仓库' }}<template v-if="codeStats && codeStats.branch"> · Git {{ codeStats.branch }}</template> · {{ codeScopeLabel }}口径</span></div>
-              <div class="cstats-seg">
-                <button v-for="o in codeDayOptions" :key="o.value" type="button" :class="{on: !codeDate && codeStatsDays===o.value}" @click="setCodeDays(o.value)">{{ o.label }}</button>
+              <div class="cstats-seg" data-lqtabs data-lqtabs-sel="button">
+                <button v-for="o in codeDayOptions" :key="o.value" type="button" :class="{on: !codeDate && codeStatsDays===o.value}" :title="o.note" @click="setCodeDays(o.value)">{{ o.label }}</button>
               </div>
               <div class="cstats-sync">
                 <span v-if="codeStatsLoading">更新中…</span>
@@ -413,7 +413,10 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
               <span class="cstats-vline"></span>
               <span class="cstats-flabel">按日期</span>
               <div class="cstats-datewrap" :class="{on: !!codeDate}">
-                <input class="cstats-date" type="date" v-model="codeDate" :max="worklogToday" @change="applyCodeDate">
+                <button type="button" class="cstats-datebtn" :title="codeDate ? '点击修改日期' : '选择日期'" aria-haspopup="dialog" @click="openCodeDateReel">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M7.5 3v4M16.5 3v4M3.5 10h17"/></svg>
+                  <span>{{ codeDate || '选择日期' }}</span>
+                </button>
                 <button v-if="codeDate" type="button" class="cstats-dateclear" title="清除日期" @click="clearCodeDate">×</button>
               </div>
               <span class="cstats-vline"></span>
@@ -617,6 +620,30 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                 </template>
               </div>
               <div class="codefile-foot">显示 {{ codeFileItems.length }} / {{ codeFileTotal }} · 输入路径片段搜索</div>
+            </div>
+          </teleport>
+          <teleport to="body">
+            <div v-if="codeDateReel.open" class="lg-reel-mask" @click="closeCodeDateReel"></div>
+            <div v-if="codeDateReel.open" ref="codeDateReelEl" class="lg-reel" role="dialog" aria-modal="true" aria-label="选择代码统计日期" tabindex="-1" @click.stop @keydown.esc.prevent="closeCodeDateReel">
+              <div class="lg-reel-head">
+                <div><b>选择日期</b><span>{{ codeDateReel.year }}年{{ codeDateReel.month }}月{{ codeDateReel.day }}日</span></div>
+                <button type="button" class="lg-reel-x" aria-label="关闭" @click="closeCodeDateReel">×</button>
+              </div>
+              <div class="lg-reel-cols">
+                <div class="lg-reel-col" aria-label="年份">
+                  <button v-for="y in codeReelYears" :key="'cy'+y" type="button" :class="{on:y===codeDateReel.year}" @click="codeDateReelSet('year', y)">{{ y }}</button>
+                </div>
+                <div class="lg-reel-col" aria-label="月份">
+                  <button v-for="m in 12" :key="'cm'+m" type="button" :class="{on:m===codeDateReel.month}" @click="codeDateReelSet('month', m)">{{ m }}月</button>
+                </div>
+                <div class="lg-reel-col" aria-label="日期">
+                  <button v-for="d in codeReelDays" :key="'cd'+d" type="button" :class="{on:d===codeDateReel.day}" @click="codeDateReelSet('day', d)">{{ d }}日</button>
+                </div>
+              </div>
+              <div class="lg-reel-foot">
+                <button type="button" class="btn ghost" @click="closeCodeDateReel">取消</button>
+                <button type="button" class="btn primary" @click="confirmCodeDateReel">确定</button>
+              </div>
             </div>
           </teleport>
 
@@ -1211,16 +1238,20 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
           <div class="forum-shell glass">
             <aside class="forum-rail">
               <div class="forum-rail-title">板块</div>
-              <button v-for="c in forumCategories" :key="c.key" type="button" class="forum-cat" :class="{on:forumCategory===c.key}" @click="switchForumCategory(c.key)">
-                <span class="forum-catdot" :class="'forum-dot-'+c.key"></span>
-                <span class="forum-catname">{{ c.label }}</span>
-                <b>{{ c.count }}</b>
-              </button>
+              <div class="forum-navgroup" data-lqtabs data-lqtabs-v data-lqtabs-sel=".forum-cat">
+                <button v-for="c in forumCategories" :key="c.key" type="button" class="forum-cat" :class="{on:forumCategory===c.key}" @click="switchForumCategory(c.key)">
+                  <span class="forum-catdot" :class="'forum-dot-'+c.key"></span>
+                  <span class="forum-catname">{{ c.label }}</span>
+                  <b>{{ c.count }}</b>
+                </button>
+              </div>
               <div class="forum-rail-title forum-rail-title2">我的</div>
-              <button v-for="f in forumFilters" :key="f.key" type="button" class="forum-cat forum-cat-filter" :class="{on:forumFilter===f.key}" @click="switchForumFilter(f.key)">
-                <span class="forum-catname">{{ f.label }}</span>
-                <b>{{ f.count }}</b>
-              </button>
+              <div class="forum-navgroup" data-lqtabs data-lqtabs-v data-lqtabs-sel=".forum-cat">
+                <button v-for="f in forumFilters" :key="f.key" type="button" class="forum-cat forum-cat-filter" :class="{on:forumFilter===f.key}" @click="switchForumFilter(f.key)">
+                  <span class="forum-catname">{{ f.label }}</span>
+                  <b>{{ f.count }}</b>
+                </button>
+              </div>
               <div class="forum-rail-foot">
                 <div class="forum-tip">输入 @ 可提及同事；帖子、评论和 @ 都会同步到消息中心。</div>
               </div>
@@ -2754,7 +2785,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/worklog.js?v=20261214w11"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-  <script src="/app.js?v=20261215d3"></script>
+<script src="/app.js?v=20261215d4"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-lens.js?v=20261212ll18"></script>
 <script src="/liquid-components.js?v=20261212p3"></script>

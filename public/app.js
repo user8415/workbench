@@ -342,6 +342,7 @@ const app = createApp({
       codeStatsError: '',
       codeStatsDays: 30,
       codeDate: '',
+      codeDateReel: { open: false, year: 0, month: 1, day: 1 },
       codeStatsSeq: 0,
       codeExt: 'py',
       codeExclude: '',
@@ -544,6 +545,20 @@ const app = createApp({
       if (this.codeDate) return this.codeDate;
       const opt = this.codeDayOptions.find((x) => x.value === this.codeStatsDays);
       return opt ? opt.label : '1 月';
+    },
+    codeReelYears() {
+      const now = new Date().getFullYear();
+      const out = [];
+      for (let y = now - 5; y <= now; y++) out.push(y);
+      return out;
+    },
+    codeReelDays() {
+      const y = Number(this.codeDateReel.year) || new Date().getFullYear();
+      const m = Number(this.codeDateReel.month) || 1;
+      const n = new Date(y, m, 0).getDate();
+      const out = [];
+      for (let d = 1; d <= n; d++) out.push(d);
+      return out;
     },
     codeExtLabel() {
       const opt = this.codeExtOptions.find((x) => x.value === this.codeExt);
@@ -4203,6 +4218,51 @@ const app = createApp({
     applyCodeDate() {
       this.closeCodeFilePicker();
       this.loadCodeStats();
+    },
+    openCodeDateReel() {
+      const raw = String(this.codeDate || this.worklogToday || '').split('-').map(Number);
+      const fallback = new Date();
+      const year = raw[0] || fallback.getFullYear();
+      const month = raw[1] || fallback.getMonth() + 1;
+      const day = raw[2] || fallback.getDate();
+      this.codeDateReel = { open: true, year, month, day };
+      this.$nextTick(() => {
+        this.codeDateReelScroll();
+        const panel = this.$refs.codeDateReelEl;
+        if (panel && panel.focus) panel.focus();
+      });
+    },
+    codeDateReelScroll() {
+      const root = this.$refs.codeDateReelEl;
+      if (!root) return;
+      root.querySelectorAll('.lg-reel-col').forEach((col) => {
+        const on = col.querySelector('button.on');
+        if (on) col.scrollTop = on.offsetTop - col.clientHeight / 2 + on.offsetHeight / 2;
+      });
+    },
+    codeDateReelSet(kind, value) {
+      const r = this.codeDateReel;
+      const n = Number(value);
+      if (kind === 'year') r.year = n;
+      else if (kind === 'month') r.month = n;
+      else r.day = n;
+      const maxDay = new Date(r.year, r.month, 0).getDate();
+      if (r.day > maxDay) r.day = maxDay;
+      this.$nextTick(() => this.codeDateReelScroll());
+    },
+    closeCodeDateReel() {
+      this.codeDateReel = { ...this.codeDateReel, open: false };
+    },
+    confirmCodeDateReel() {
+      const r = this.codeDateReel;
+      const iso = r.year + '-' + String(r.month).padStart(2, '0') + '-' + String(r.day).padStart(2, '0');
+      if (iso > this.worklogToday) {
+        this.toastMsg('请选择不晚于今天的日期', true);
+        return;
+      }
+      this.codeDateReel = { ...r, open: false };
+      this.codeDate = iso;
+      this.applyCodeDate();
     },
     clearCodeDate() {
       if (!this.codeDate) return;

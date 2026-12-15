@@ -784,3 +784,26 @@ html.light #app .forum-shell.glass::after {
     transition-duration: .001ms !important;
   }
 }
+
+/* Liquid Glass: forum rail category / filter groups */
+#app .forum-navgroup {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  gap: 0;
+}
+#app .forum-navgroup .forum-cat {
+  position: relative;
+  z-index: 1;
+  margin-bottom: 3px;
+  border-radius: 10px;
+}
+#app .forum-navgroup .forum-cat.on {
+  background: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+#app .forum-navgroup .lqt-pill {
+  border-radius: 10px !important;
+}
