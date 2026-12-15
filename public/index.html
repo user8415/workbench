@@ -23,7 +23,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/styles.css?v=20261204y2">
 <link rel="stylesheet" href="/ui-select.css?v=20261202y">
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
-<link rel="stylesheet" href="/custom.css?v=20261215y1">
+<link rel="stylesheet" href="/custom.css?v=20261215y2">
 <link rel="stylesheet" href="/messages.css?v=20261204m2">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
@@ -608,77 +608,118 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
             </div>
           </teleport>
 
-          <div class="summary-grid" v-if="summary">
-            <div class="panel glass"><div class="block">
-              <div class="shead"><h3>状态分布</h3><span class="hint">全部 {{ summary.total }} 张</span></div>
-              <div class="donutwrap">
-                <svg viewBox="0 0 120 120" class="donut">
-                  <circle cx="60" cy="60" r="44" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="14"/>
-                  <circle v-for="seg in summaryDonut" :key="seg.key" cx="60" cy="60" r="44" fill="none"
-                          :stroke="seg.color" stroke-width="14" :stroke-dasharray="seg.dash" :stroke-dashoffset="seg.offset"
-                          transform="rotate(-90 60 60)"/>
-                </svg>
-                <div class="donutlegend">
-                  <span v-for="seg in summaryDonut" :key="seg.key"><i :style="{background:seg.color}"></i>{{ seg.label }} <b>{{ seg.value }}</b></span>
+          <div class="summary-grid summary-dashboard" v-if="summary">
+            <!-- 状态分布 -->
+            <div class="panel glass summary-card sum-status">
+              <div class="sum-head">
+                <div><h3>状态分布</h3><p>全部 {{ summary.total }} 张工单</p></div>
+                <span class="sum-headbadge">{{ summaryOpenCount }} 进行中</span>
+              </div>
+              <div class="sum-status-body">
+                <div class="sum-donut-wrap">
+                  <svg viewBox="0 0 120 120" class="donut">
+                    <circle cx="60" cy="60" r="44" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="14"/>
+                    <circle v-for="seg in summaryDonut" :key="seg.key" cx="60" cy="60" r="44" fill="none"
+                            :stroke="seg.color" stroke-width="14" :stroke-dasharray="seg.dash" :stroke-dashoffset="seg.offset"
+                            transform="rotate(-90 60 60)"/>
+                  </svg>
+                  <div class="sum-donut-center"><b>{{ summary.total }}</b><small>总工单</small></div>
+                </div>
+                <div class="sum-legend">
+                  <div class="sum-legend-row" v-for="seg in summaryDonut" :key="seg.key">
+                    <i :style="{background:seg.color}"></i><span>{{ seg.label }}</span><b>{{ seg.value }}</b><em>{{ seg.pct }}%</em>
+                  </div>
                 </div>
               </div>
-            </div></div>
-            <div class="panel glass"><div class="block">
-              <div class="shead"><h3>近 6 个月 创建 / 完成</h3><span class="hint"><i style="background:#38bdf8"></i>创建 <i style="background:#34d399"></i>完成</span></div>
-              <svg viewBox="0 0 320 140" class="trendsvg" preserveAspectRatio="none">
-                <line v-for="n in 4" :key="n" x1="8" :y1="10 + (n-1)*30" x2="312" :y2="10 + (n-1)*30" stroke="rgba(255,255,255,.07)" stroke-width="1"/>
-                <polyline :points="trendPoints('created')" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
-                <polyline :points="trendPoints('done')" fill="none" stroke="#34d399" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
-                <g v-for="(v,i) in summary.trend" :key="v.key">
-                  <circle :cx="8 + i*(304/5)" :cy="trendY(v.created)" r="3" fill="#38bdf8"/>
-                  <circle :cx="8 + i*(304/5)" :cy="trendY(v.done)" r="3" fill="#34d399"/>
-                  <text :x="8 + i*(304/5)" y="134" text-anchor="middle" class="trendlabel">{{ v.key.slice(5) }}月</text>
-                  <text v-if="v.created" :x="8 + i*(304/5)" :y="trendY(v.created) - 6" text-anchor="middle" class="trendval">{{ v.created }}</text>
-                  <text v-if="v.done" :x="8 + i*(304/5)" :y="trendY(v.done) + 12" text-anchor="middle" class="trendval done">{{ v.done }}</text>
-                </g>
-              </svg>
-            </div></div>
-            <div class="panel glass"><div class="block">
-              <div class="shead"><h3>按负责人</h3><span class="hint">进行中 / 已完成</span></div>
-              <div class="hbar" v-for="a in summary.byAssignee" :key="a.username">
-                <span class="hb-name">{{ dn(a.username) }}</span>
-                <div class="hb-track"><i :style="{width: hbarWidth(a)}"></i></div>
-                <span class="hb-val">{{ a.open }} / {{ a.done }}</span>
+              <div class="sum-stack" aria-hidden="true"><i v-for="seg in summaryDonut" :key="'s'+seg.key" :style="{width: seg.pct + '%', background: seg.color}"></i></div>
+            </div>
+
+            <!-- 近 6 个月趋势 -->
+            <div class="panel glass summary-card sum-trend">
+              <div class="sum-head">
+                <div><h3>近 6 个月</h3><p>创建 / 完成趋势</p></div>
+                <div class="sum-legend-inline"><span><i class="c"></i>创建</span><span><i class="d"></i>完成</span></div>
               </div>
-              <div v-if="!summary.byAssignee.length" class="empty" style="padding:14px 0">暂无数据</div>
-            </div></div>
-            <div class="panel glass summary-wide"><div class="block">
-              <div class="shead"><h3>超龄工单</h3><span class="hint">按当前阶段停留天数 · 点击处理</span></div>
-              <table class="minitable stattable sumtable" v-if="summary.aging.oldest.length">
-                <thead><tr><th>工单</th><th>状态</th><th>负责人</th><th style="text-align:right">停留</th></tr></thead>
-                <tbody>
-                  <tr v-for="t in summary.aging.oldest" :key="t.id" class="sumrow" @click="openSummaryTicket(t)">
-                    <td><b>{{ t.name }}</b> <span class="muted" style="font-size:9px">{{ t.template }}</span></td>
-                    <td><span class="sumtag" :class="'k-' + t.kind">{{ t.kind === 'rework' ? '待处理' : '待验收' }}</span></td>
-                    <td>{{ dn(t.assignee) || '未指派' }}</td>
-                    <td style="text-align:right"><b :class="{hot: (t.kind === 'rework' ? t.days >= slaRework : t.days >= slaVerify)}">{{ t.days }}</b> 天</td>
-                  </tr>
-                </tbody>
-              </table>
-              <div v-else class="empty" style="padding:14px 0">没有在办工单</div>
-            </div></div>
-            <div class="panel glass"><div class="block">
-              <div class="shead"><h3>周期最快 / 最慢</h3><span class="hint">近 {{ summary.days }} 天完成</span></div>
-              <div class="rankrow" v-for="t in summary.fastest" :key="'f' + t.id">
-                <span class="rankmark good">快</span><span class="rk-name">{{ t.name }}</span><span class="rk-meta">{{ dn(t.assignee) }}</span><b class="rk-val">{{ fmtHours(t.hours) }}</b>
+              <div class="month-chart">
+                <div class="month-cols">
+                  <div class="month-col" v-for="m in summary.trend" :key="m.key" :title="m.key + ' 创建 ' + m.created + ' / 完成 ' + m.done">
+                    <div class="month-bars"><i class="c" :style="{height: summaryBarH(m.created)}"></i><i class="d" :style="{height: summaryBarH(m.done)}"></i></div>
+                    <span class="month-label">{{ m.key.slice(5) }}月</span>
+                  </div>
+                </div>
               </div>
-              <div class="rankrow" v-for="t in summary.slowest" :key="'s' + t.id">
-                <span class="rankmark slow">慢</span><span class="rk-name">{{ t.name }}</span><span class="rk-meta">{{ dn(t.assignee) }}</span><b class="rk-val">{{ fmtHours(t.hours) }}</b>
+            </div>
+
+            <!-- 按负责人 -->
+            <div class="panel glass summary-card sum-assignee">
+              <div class="sum-head">
+                <div><h3>按负责人</h3><p>{{ summary.byAssignee.length }} 位成员</p></div>
+                <div class="sum-legend-inline"><span><i class="o"></i>进行中</span><span><i class="d"></i>已完成</span></div>
               </div>
-              <div v-if="!summary.fastest.length && !summary.slowest.length" class="empty" style="padding:14px 0">窗口内暂无完成工单</div>
-            </div></div>
-            <div class="panel glass"><div class="block">
-              <div class="shead"><h3>返修最多</h3><span class="hint">验收退回次数</span></div>
-              <div class="rankrow" v-for="t in summary.reworkRank" :key="'r' + t.id">
-                <span class="rankmark rework">{{ t.count }} 次</span><span class="rk-name">{{ t.name }}</span><span class="rk-meta">{{ dn(t.assignee) }}</span><span class="rk-val muted">{{ statusMeta(t.status).label }}</span>
+              <div class="assignee-list" v-if="summary.byAssignee.length">
+                <div class="hbar" v-for="a in summary.byAssignee" :key="a.username" :title="dn(a.username) + '：进行中 ' + a.open + ' · 已完成 ' + a.done">
+                  <span class="hb-name">{{ dn(a.username) }}</span>
+                  <div class="hb-track"><i class="open" :style="{width: hbarSegment(a, 'open')}"></i><i class="done" :style="{width: hbarSegment(a, 'done')}"></i></div>
+                  <span class="hb-val"><b class="o">{{ a.open }}</b><span>/</span><b class="d">{{ a.done }}</b></span>
+                </div>
               </div>
-              <div v-if="!summary.reworkRank.length" class="empty" style="padding:14px 0">窗口内没有被退回的工单</div>
-            </div></div>
+              <div v-else class="sum-empty">暂无负责人数据</div>
+            </div>
+
+            <!-- 超龄工单 -->
+            <div class="panel glass summary-card sum-aging">
+              <div class="sum-head">
+                <div><h3>超龄工单</h3><p>按当前阶段停留天数 · 点击处理</p></div>
+                <span class="sum-headbadge danger" v-if="summary.aging.reworkOver || summary.aging.verifyOver">{{ summary.aging.reworkOver + summary.aging.verifyOver }} 单超龄</span>
+              </div>
+              <div class="aging-list" v-if="summary.aging.oldest.length">
+                <div class="aging-row head"><span>工单</span><span>状态</span><span>负责人</span><span>停留</span></div>
+                <button v-for="t in summary.aging.oldest" :key="t.id" type="button" class="aging-row" :class="{hot: (t.kind === 'rework' ? t.days >= slaRework : t.days >= slaVerify)}" @click="openSummaryTicket(t)">
+                  <span class="aging-ticket"><b>{{ t.name }}</b><small>{{ t.template || '未分类模板' }}</small></span>
+                  <span><span class="sumtag" :class="'k-' + t.kind">{{ t.kind === 'rework' ? '待处理' : '待验收' }}</span></span>
+                  <span class="aging-owner">{{ dn(t.assignee) || '未指派' }}</span>
+                  <span class="aging-days"><b>{{ t.days }}</b><small>天</small></span>
+                </button>
+              </div>
+              <div v-else class="sum-empty">没有在办工单</div>
+              <div class="sum-card-foot"><span>超龄阈值：待处理 ≥ {{ slaRework }} 天 · 待验收 ≥ {{ slaVerify }} 天</span><span>共 {{ summary.aging.oldest.length }} 单</span></div>
+            </div>
+
+            <!-- 周期最快 / 最慢 -->
+            <div class="panel glass summary-card sum-cycle">
+              <div class="sum-head"><div><h3>周期最快 / 最慢</h3><p>近 {{ summary.days }} 天完成 · 各前 3</p></div></div>
+              <div class="cycle-cols" v-if="summary.fastest.length || summary.slowest.length">
+                <div class="cycle-col">
+                  <div class="cycle-title"><span class="rankmark good">快</span>最快完成</div>
+                  <button v-for="t in summary.fastest.slice(0,3)" :key="'f'+t.id" type="button" class="cycle-row" @click="openSummaryTicket(t)">
+                    <span class="cy-main"><b>{{ t.name }}</b><small>{{ dn(t.assignee) }}</small></span>
+                    <span class="cy-val">{{ fmtHours(t.hours) }}</span>
+                  </button>
+                  <div v-if="!summary.fastest.length" class="sum-empty small">暂无</div>
+                </div>
+                <div class="cycle-col">
+                  <div class="cycle-title"><span class="rankmark slow">慢</span>最慢完成</div>
+                  <button v-for="t in summary.slowest.slice(0,3)" :key="'s'+t.id" type="button" class="cycle-row" @click="openSummaryTicket(t)">
+                    <span class="cy-main"><b>{{ t.name }}</b><small>{{ dn(t.assignee) }}</small></span>
+                    <span class="cy-val">{{ fmtHours(t.hours) }}</span>
+                  </button>
+                  <div v-if="!summary.slowest.length" class="sum-empty small">暂无</div>
+                </div>
+              </div>
+              <div v-else class="sum-empty">窗口内暂无完成工单</div>
+            </div>
+
+            <!-- 返修最多 -->
+            <div class="panel glass summary-card sum-rework">
+              <div class="sum-head"><div><h3>返修最多</h3><p>验收退回次数</p></div></div>
+              <div class="rework-list" v-if="summary.reworkRank.length">
+                <button v-for="t in summary.reworkRank" :key="'r'+t.id" type="button" class="rework-row" @click="openSummaryTicket(t)">
+                  <span class="rework-count">{{ t.count }}<small>次</small></span>
+                  <span class="rework-main"><b>{{ t.name }}</b><small>{{ dn(t.assignee) }} · {{ statusMeta(t.status).label }}</small></span>
+                </button>
+              </div>
+              <div v-else class="sum-empty">窗口内没有被退回的工单</div>
+            </div>
           </div>
           <div v-else class="panel glass" style="padding:40px;text-align:center;color:var(--ink3);font-size:12px">{{ summaryLoading ? '正在统计…' : '暂无数据' }}</div>
         </section>
@@ -2441,7 +2482,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/worklog.js?v=20261214w11"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261215c2"></script>
+<script src="/app.js?v=20261215c3"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-lens.js?v=20261212ll18"></script>
 <script src="/liquid-components.js?v=20261212p3"></script>

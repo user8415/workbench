@@ -469,10 +469,15 @@ const app = createApp({
       let acc = 0;
       return defs.map((d) => {
         const len = (d.value / total) * C;
-        const seg = { ...d, dash: len + ' ' + (C - len), offset: -acc };
+        const seg = { ...d, pct: Math.round((d.value / total) * 100), dash: len + ' ' + (C - len), offset: -acc };
         acc += len;
         return seg;
       });
+    },
+    summaryOpenCount() {
+      if (!this.summary) return 0;
+      const c = this.summary.statusCounts || {};
+      return (c.rework || 0) + (c.testing || 0) + (c.feedback || 0);
     },
     pageCount() {
       return Math.max(1, Math.ceil(this.total / this.pageSize));
@@ -3870,6 +3875,18 @@ const app = createApp({
       if (!this.summary) return '0%';
       const max = Math.max(1, ...this.summary.byAssignee.map((x) => x.open + x.done));
       return Math.round(((a.open + a.done) / max) * 100) + '%';
+    },
+    hbarSegment(a, kind) {
+      if (!this.summary) return '0%';
+      const max = Math.max(1, ...this.summary.byAssignee.map((x) => x.open + x.done));
+      const value = Math.max(0, Number(kind === 'done' ? a.done : a.open) || 0);
+      return value ? Math.max(3, Math.round((value / max) * 100)) + '%' : '0%';
+    },
+    summaryBarH(value) {
+      if (!this.summary) return '0%';
+      const max = Math.max(1, ...this.summary.trend.map((m) => Math.max(m.created, m.done)));
+      const v = Math.max(0, Number(value) || 0);
+      return v ? Math.max(8, Math.round((v / max) * 100)) + '%' : '2px';
     },
     setStatusTab(k) {
       this.statusTab = k;

@@ -1930,3 +1930,148 @@ html.light .pgx-map-foot button{background:#007aff;color:#fff}
 .summary-screen .rk-val{font-size:12.5px}
 .summary-screen .summary-grid .empty{font-size:12.5px}
 @media(max-width:1180px){.summary-screen .stats{grid-template-columns:1fr 1fr}}
+
+/* ===== 汇总看板 · 重新排版（状态分布及以下） ===== */
+.summary-dashboard{grid-template-columns:repeat(12,minmax(0,1fr));gap:16px;align-items:stretch}
+.summary-dashboard > .summary-card{display:flex;flex-direction:column;min-width:0;min-height:0;padding:18px 20px}
+.summary-dashboard > .sum-status{grid-column:span 4}
+.summary-dashboard > .sum-trend{grid-column:span 4}
+.summary-dashboard > .sum-assignee{grid-column:span 4}
+.summary-dashboard > .sum-aging{grid-column:span 8;grid-row:span 2}
+.summary-dashboard > .sum-cycle{grid-column:span 4}
+.summary-dashboard > .sum-rework{grid-column:span 4}
+
+.sum-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px;min-width:0;flex-wrap:wrap}
+.sum-head h3{margin:0;font-size:15px;font-weight:750;color:var(--ink);letter-spacing:.05px}
+.sum-head p{margin:4px 0 0;font-size:11.5px;color:var(--ink3);line-height:1.35}
+.sum-headbadge{display:inline-flex;align-items:center;height:26px;padding:0 10px;border-radius:99px;font-size:11px;font-weight:650;color:#9fd0ff;background:rgba(10,132,255,.12);border:1px solid rgba(10,132,255,.22);white-space:nowrap}
+.sum-headbadge.danger{color:#fca5a5;background:rgba(239,68,68,.10);border-color:rgba(239,68,68,.25)}
+.sum-legend-inline{display:flex;align-items:center;gap:12px;font-size:11px;color:var(--ink3);white-space:nowrap}
+.sum-legend-inline span{display:inline-flex;align-items:center;gap:5px}
+.sum-legend-inline i{width:8px;height:8px;border-radius:3px;display:inline-block}
+.sum-legend-inline .c{background:linear-gradient(180deg,#7dd3fc,#38bdf8)}
+.sum-legend-inline .d{background:linear-gradient(180deg,#6ee7b7,#34d399)}
+.sum-legend-inline .o{background:linear-gradient(180deg,#fcd34d,#f59e0b)}
+
+/* 状态分布 */
+.sum-status-body{display:flex;align-items:center;gap:22px;flex:1;min-height:150px}
+.sum-donut-wrap{position:relative;width:150px;height:150px;flex:0 0 150px}
+.sum-donut-wrap .donut{width:150px;height:150px;display:block}
+.sum-donut-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
+.sum-donut-center b{font-size:28px;line-height:1;font-weight:760;color:var(--ink);font-variant-numeric:tabular-nums}
+.sum-donut-center small{margin-top:4px;font-size:10.5px;color:var(--ink3)}
+.sum-legend{flex:1;display:flex;flex-direction:column;gap:6px;min-width:0}
+.sum-legend-row{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:9px;background:rgba(255,255,255,.035);font-size:12px;color:var(--ink2);min-width:0}
+.sum-legend-row i{width:8px;height:8px;border-radius:50%;flex:0 0 8px}
+.sum-legend-row span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sum-legend-row b{font-size:13px;font-weight:750;color:var(--ink);font-variant-numeric:tabular-nums}
+.sum-legend-row em{font-style:normal;flex:0 0 36px;text-align:right;font-size:10.5px;color:var(--ink4);font-variant-numeric:tabular-nums}
+.sum-stack{display:flex;height:8px;border-radius:99px;overflow:hidden;margin-top:14px;background:rgba(255,255,255,.06)}
+.sum-stack i{height:100%;min-width:0}
+
+/* 近 6 个月柱状趋势 */
+.month-chart{position:relative;flex:1;min-height:190px;padding:0 2px}
+.month-chart::before{content:"";position:absolute;left:0;right:0;top:2px;bottom:30px;background:repeating-linear-gradient(to bottom,rgba(255,255,255,.055) 0,rgba(255,255,255,.055) 1px,transparent 1px,transparent 25%);pointer-events:none}
+.month-cols{position:relative;z-index:1;display:flex;align-items:stretch;justify-content:space-around;gap:8px;height:100%}
+.month-col{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;padding-top:4px}
+.month-bars{display:flex;align-items:flex-end;justify-content:center;gap:6px;width:100%;height:150px}
+.month-bars i{width:16px;border-radius:5px 5px 2px 2px;min-height:2px;display:block}
+.month-bars .c{background:linear-gradient(180deg,#7fd8ff,#38bdf8)}
+.month-bars .d{background:linear-gradient(180deg,#6ee7b7,#34d399)}
+.month-label{font-size:11px;color:var(--ink3);height:16px;line-height:16px;white-space:nowrap}
+
+/* 按负责人 */
+.assignee-list{display:flex;flex-direction:column;gap:8px;max-height:258px;overflow:auto;padding-right:4px;scrollbar-width:thin;flex:1}
+.assignee-list .hbar{display:grid;grid-template-columns:86px minmax(0,1fr) 56px;align-items:center;gap:10px;margin:0;font-size:12px}
+.assignee-list .hb-name{width:auto;flex:none;font-size:12px;font-weight:600;color:var(--ink2)}
+.assignee-list .hb-track{display:flex;height:9px;border-radius:99px;background:rgba(255,255,255,.06);overflow:hidden}
+.assignee-list .hb-track i{display:block;height:100%;border-radius:0}
+.assignee-list .hb-track .open{background:linear-gradient(90deg,#fcd34d,#f59e0b)}
+.assignee-list .hb-track .done{background:linear-gradient(90deg,#34d399,#10b981)}
+.assignee-list .hb-val{width:auto;flex:none;display:flex;align-items:baseline;justify-content:flex-end;gap:3px;font-size:10.5px;color:var(--ink4)}
+.assignee-list .hb-val b{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+.assignee-list .hb-val .o{color:#fbbf24}
+.assignee-list .hb-val .d{color:#34d399}
+
+/* 超龄工单 */
+.aging-list{display:flex;flex-direction:column;flex:1;min-height:0}
+.aging-row{display:grid;grid-template-columns:minmax(0,1fr) 108px 140px 88px;align-items:center;gap:12px;width:100%;min-height:46px;flex:1;padding:8px 12px;border:0;border-bottom:1px solid rgba(255,255,255,.055);background:transparent;color:var(--ink2);font-family:inherit;text-align:left;cursor:pointer}
+.aging-row.head{flex:0 0 32px;min-height:32px;padding-top:0;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,.07);font-size:10.5px;color:var(--ink4);font-weight:650;cursor:default;letter-spacing:.2px}
+.aging-row:not(.head):hover{background:rgba(56,189,248,.07);border-radius:10px}
+.aging-row:not(.head):focus-visible{outline:2px solid rgba(56,189,248,.55);outline-offset:-2px;border-radius:10px}
+.aging-ticket{display:flex;flex-direction:column;min-width:0;gap:2px}
+.aging-ticket b{font-size:13px;font-weight:650;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.aging-ticket small{font-size:10px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.aging-owner{font-size:12px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.aging-days{display:flex;align-items:baseline;justify-content:flex-end;gap:3px;font-size:11px;color:var(--ink3)}
+.aging-days b{font-size:14px;font-weight:750;color:var(--ink2);font-variant-numeric:tabular-nums}
+.aging-row.hot .aging-days b{color:#f87171}
+.sum-card-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto;padding-top:12px;font-size:10.5px;color:var(--ink4);flex-wrap:wrap}
+.sum-empty{padding:28px 8px;text-align:center;font-size:12px;color:var(--ink3)}
+.sum-empty.small{padding:14px 6px;font-size:11px}
+
+/* 周期排行 */
+.sum-cycle .cycle-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;flex:1;min-height:0}
+.cycle-col{min-width:0;display:flex;flex-direction:column;padding:10px 10px 6px;border:1px solid rgba(255,255,255,.07);border-radius:12px;background:rgba(255,255,255,.02)}
+.cycle-title{display:flex;align-items:center;gap:6px;margin-bottom:6px;font-size:11px;color:var(--ink3);font-weight:600}
+.cycle-title .rankmark{min-width:28px;padding:1px 6px;font-size:9.5px}
+.cycle-row{display:flex;align-items:center;gap:8px;width:100%;padding:8px 0;border:0;border-bottom:1px dashed rgba(255,255,255,.07);background:transparent;color:var(--ink2);font-family:inherit;text-align:left;cursor:pointer;min-width:0}
+.cycle-row:last-child{border-bottom:0}
+.cycle-row:hover .cy-main b{color:#9fd0ff}
+.cy-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.cy-main b{font-size:11.5px;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cy-main small{font-size:9.5px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cy-val{flex:0 0 auto;font-size:11.5px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+
+/* 返修排行 */
+.rework-list{display:flex;flex-direction:column;gap:8px;flex:1;min-height:0}
+.rework-row{display:flex;align-items:center;gap:12px;width:100%;padding:9px 11px;border:1px solid rgba(255,255,255,.07);border-radius:12px;background:rgba(255,255,255,.02);font-family:inherit;text-align:left;cursor:pointer;min-width:0;transition:border-color .14s,background .14s}
+.rework-row:hover{border-color:rgba(245,158,11,.32);background:rgba(245,158,11,.06)}
+.rework-count{display:inline-flex;align-items:baseline;justify-content:center;gap:2px;flex:0 0 48px;height:32px;border-radius:9px;background:rgba(245,158,11,.13);color:#fbbf24;font-size:13px;font-weight:750;line-height:32px}
+.rework-count small{font-size:9px;font-weight:500;color:var(--ink3)}
+.rework-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.rework-main b{font-size:12.5px;color:var(--ink);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rework-main small{font-size:10px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* 浅色适配 */
+html.light .sum-headbadge{background:#edf5ff;border-color:rgba(0,122,255,.20);color:#0062cc}
+html.light .sum-headbadge.danger{background:#fef2f2;border-color:rgba(185,28,28,.20);color:#b91c1c}
+html.light .sum-head h3,html.light .sum-donut-center b,html.light .sum-legend-row b{color:#123a53}
+html.light .sum-donut-center small,html.light .sum-head p{color:#71889a}
+html.light .sum-legend-row{background:rgba(15,40,60,.035)}
+html.light .sum-stack{background:rgba(15,40,60,.07)}
+html.light .month-chart::before{background:repeating-linear-gradient(to bottom,rgba(15,40,60,.07) 0,rgba(15,40,60,.07) 1px,transparent 1px,transparent 25%)}
+html.light .assignee-list .hb-track{background:rgba(15,40,60,.08)}
+html.light .assignee-list .hb-name,html.light .aging-owner{color:#35536a}
+html.light .assignee-list .hb-val .o{color:#b45309}
+html.light .assignee-list .hb-val .d{color:#047857}
+html.light .aging-row{border-color:rgba(13,34,51,.055)}
+html.light .aging-row.head{border-color:rgba(13,34,51,.07);color:#8aa0b2}
+html.light .aging-row:not(.head):hover{background:#f0f9ff}
+html.light .aging-ticket b{color:#123a53}
+html.light .aging-ticket small{color:#93a7b6}
+html.light .aging-days b{color:#173f58}
+html.light .aging-row.hot .aging-days b{color:#b91c1c}
+html.light .cycle-col{background:#fff;border-color:rgba(13,34,51,.07)}
+html.light .cycle-row{border-color:rgba(13,34,51,.07)}
+html.light .cy-main b,html.light .cy-val{color:#173f58}
+html.light .cy-main small{color:#93a7b6}
+html.light .rework-row{background:#fff;border-color:rgba(13,34,51,.07)}
+html.light .rework-row:hover{background:#fffaf0;border-color:rgba(161,98,7,.25)}
+html.light .rework-main b{color:#123a53}
+html.light .rework-main small{color:#93a7b6}
+html.light .rework-count{background:#fef3c7;color:#b45309}
+
+@media(max-width:1180px){
+  .summary-dashboard{grid-template-columns:1fr 1fr;grid-auto-flow:dense}
+  .summary-dashboard > .summary-card{grid-column:auto;grid-row:auto}
+  .summary-dashboard > .sum-aging{grid-column:1/-1}
+}
+@media(max-width:760px){
+  .summary-dashboard{grid-template-columns:1fr}
+  .summary-dashboard > .sum-aging{grid-column:auto}
+  .sum-status-body{gap:14px}
+  .sum-donut-wrap,.sum-donut-wrap .donut{width:128px;height:128px;flex-basis:128px}
+  .aging-row{grid-template-columns:minmax(0,1fr) 86px 96px 68px;gap:8px;padding-left:8px;padding-right:8px}
+  .summary-dashboard > .sum-aging{grid-column:auto}
+}
