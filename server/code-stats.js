@@ -39,6 +39,21 @@ function normalizeFile(value) {
   return s;
 }
 
+// 文件名排除子串：支持逗号/空白分隔，允许写成 *test*，去掉首尾星号后按子串匹配
+function normalizeExcludes(value) {
+  const raw = Array.isArray(value) ? value.join(',') : String(value || '');
+  const terms = raw.split(/[,，;；\s]+/)
+    .map((s) => s.trim().replace(/^\*+|\*+$/g, '').toLowerCase())
+    .filter(Boolean);
+  return [...new Set(terms)].slice(0, 10);
+}
+
+function isExcludedFile(file, excludes) {
+  if (!excludes || !excludes.length) return false;
+  const base = String(file || '').replace(/\\/g, '/').split('/').pop().toLowerCase();
+  return excludes.some((term) => base.includes(term));
+}
+
 function isTestPath(file) {
   const p = String(file || '').replace(/\\/g, '/');
   return /(^|\/)(test|tests|__tests__|spec|specs)\//i.test(p)
@@ -140,12 +155,12 @@ function parseCommitLog(text) {
   return out;
 }
 
-function parsePythonLog(text, excludeTests = true) {
+function parsePythonLog(text, excludeTests = true, excludes = []) {
   const out = [];
   let cur = null;
   for (const line of text.split('\n')) {
     if (line.startsWith('COMMIT\t')) {
-      cur = { ...parseCommitLine(line), add: 0, del: 0, testAdd: 0, testDel: 0, files: 0, testFiles: 0, modules: {} };
+      cur = { ...parseCommitLine(line), kept: false, add: 0, del: 0, testAdd: 0, testDel: 0, files: 0, testFiles: 0, excludedFiles: 0, modules: {} };
       if (cur.sha) out.push(cur);
       continue;
     }
@@ -157,11 +172,16 @@ function parsePythonLog(text, excludeTests = true) {
     if (!Number.isFinite(add) || !Number.isFinite(del)) continue;
     const file = parts.slice(2).join('\t');
     if (!file) continue;
+    if (isExcludedFile(file, excludes)) {
+      cur.excludedFiles += 1;
+      continue;
+    }
     if (excludeTests && isTestPath(file)) {
       cur.testAdd += add;
       cur.testDel += del;
       cur.testFiles += 1;
     } else {
+      cur.kept = true;
       cur.add += add;
       cur.del += del;
       cur.files += 1;
@@ -258,12 +278,13 @@ function memberResolver(members, displayNames, aliases) {
   };
 }
 
-async function getCodeStats({ db, project, days = 30, gogsUrl = '', force = false, ext: rawExt = 'py', file: rawFile = '' }) {
+async function getCodeStats({ db, project, days = 30, gogsUrl = '', force = false, ext: rawExt = 'py', file: rawFile = '', exclude: rawExclude = '' }) {
   const ext = normalizeExt(rawExt);
   const file = normalizeFile(rawFile);
+  const excludes = normalizeExcludes(rawExclude);
   const range = RANGES.has(Number(days)) ? Number(days) : 30;
   const repo = resolveRepo(project.gogs_repo);
-  const key = project.id + '|' + project.gogs_repo + '|' + range + '|' + ext + '|' + file;
+  const key = project.id + '|' + project.gogs_repo + '|' + range + '|' + ext + '|' + file + '|' + excludes.join(',');
   const hit = cache.get(key);
   if (!force && hit && Date.now() - hit.at < CACHE_TTL) return hit.data;
   if (!repo) {
@@ -274,6 +295,7 @@ async function getCodeStats({ db, project, days = 30, gogsUrl = '', force = fals
       repo: project.gogs_repo || '',
       ext,
       file,
+      exclude: excludes,
     };
   }
   const started = Date.now();
@@ -289,19 +311,15 @@ async function getCodeStats({ db, project, days = 30, gogsUrl = '', force = fals
 
   const resolved = await resolveRepoRef(repo);
   if (resolved.error) {
-    return { available: false, reason: resolved.error, days: range, repo: project.gogs_repo || '', ext, file };
+    return { available: false, reason: resolved.error, days: range, repo: project.gogs_repo || '', ext, file, exclude: excludes };
   }
   const ref = resolved.ref;
   const branch = resolved.branch;
   const pathspec = file ? ['--', ':(literal)' + file] : ['--', '*.' + ext];
   const excludeTests = !file;
 
-  let commitText = '';
   let pyText = '';
   try {
-    commitText = await runGit(repo, [
-      'log', ref, '--since=' + since, '--no-merges', '--format=' + fmt, ...pathspec,
-    ]);
     pyText = await runGit(repo, [
       'log', ref, '--since=' + since, '--no-merges', '--numstat', '--format=' + fmt, ...pathspec,
     ]);
@@ -310,11 +328,12 @@ async function getCodeStats({ db, project, days = 30, gogsUrl = '', force = fals
       ? '服务器未安装 git，无法统计代码贡献'
       : '读取 Git 历史失败：' + ((e && e.message) || '未知错误');
     console.error('[code-stats]', project.id, msg);
-    return { available: false, reason: msg, days: range, repo: project.gogs_repo, branch, ext, file };
+    return { available: false, reason: msg, days: range, repo: project.gogs_repo, branch, ext, file, exclude: excludes };
   }
 
-  const commits = parseCommitLog(commitText);
-  const pyCommits = parsePythonLog(pyText, excludeTests);
+  const pyCommits = parsePythonLog(pyText, excludeTests, excludes);
+  // 只统计至少包含一个「未被排除文件」的 commit
+  const commits = pyCommits.filter((c) => c.kept);
   const identities = new Map();
   const identity = (name, email) => {
     const k = normalizeAuthor(name);
@@ -351,6 +370,7 @@ async function getCodeStats({ db, project, days = 30, gogsUrl = '', force = fals
   const byUser = new Map();
   const unmatched = [];
   for (const x of identities.values()) {
+    if (!(x.commits || x.add || x.del)) continue;
     const username = resolve(x);
     if (!username) {
       unmatched.push({
@@ -389,8 +409,8 @@ async function getCodeStats({ db, project, days = 30, gogsUrl = '', force = fals
 
   const totalAdd = [...byUser.values()].reduce((s, a) => s + a.pyAdd, 0) + unmatched.reduce((s, a) => s + a.pyAdd, 0);
   const totalDel = [...byUser.values()].reduce((s, a) => s + a.pyDel, 0) + unmatched.reduce((s, a) => s + a.pyDel, 0);
-  const testAdd = [...byUser.values()].reduce((s, a) => s + a.testAdd, 0) + unmatched.reduce((s, a) => s + (a.testAdd || 0), 0);
-  const testDel = [...byUser.values()].reduce((s, a) => s + a.testDel, 0) + unmatched.reduce((s, a) => s + (a.testDel || 0), 0);
+  const testAdd = pyCommits.reduce((s, c) => s + (c.testAdd || 0), 0);
+  const testDel = pyCommits.reduce((s, c) => s + (c.testDel || 0), 0);
 
   const authors = [...byUser.values()].map((a) => {
     const net = a.pyAdd - a.pyDel;
@@ -499,6 +519,7 @@ async function getCodeStats({ db, project, days = 30, gogsUrl = '', force = fals
     branch: branch || '',
     ext,
     file,
+    exclude: excludes,
     days: range,
     generated_at: new Date().toISOString(),
     duration_ms: Date.now() - started,
@@ -517,7 +538,7 @@ async function getCodeStats({ db, project, days = 30, gogsUrl = '', force = fals
     },
     authors,
     unmatched,
-    identities: [...identities.values()].map((x) => {
+    identities: [...identities.values()].filter((x) => x.commits || x.add || x.del).map((x) => {
       const username = resolve(x);
       return {
         author: x.author,
@@ -549,8 +570,9 @@ function invalidateCodeStats(projectId) {
 }
 
 const fileListCache = new Map();
-async function listCodeFiles({ project, ext = 'py', q = '', limit = 60 }) {
+async function listCodeFiles({ project, ext = 'py', q = '', limit = 60, exclude = '' }) {
   const codeExt = normalizeExt(ext);
+  const excludes = normalizeExcludes(exclude);
   const repo = resolveRepo(project.gogs_repo);
   if (!repo) return { available: false, reason: '未找到 Gogs 裸仓库', ext: codeExt, files: [], total: 0 };
   const resolved = await resolveRepoRef(repo);
@@ -568,7 +590,7 @@ async function listCodeFiles({ project, ext = 'py', q = '', limit = 60 }) {
     }
   }
   const suffix = '.' + codeExt;
-  const byExt = hit.files.filter((p) => p.toLowerCase().endsWith(suffix));
+  const byExt = hit.files.filter((p) => p.toLowerCase().endsWith(suffix) && !isExcludedFile(p, excludes));
   const query = String(q || '').trim().toLowerCase();
   const matched = query ? byExt.filter((p) => p.toLowerCase().includes(query)) : byExt;
   const n = Math.min(200, Math.max(1, Number(limit) || 60));

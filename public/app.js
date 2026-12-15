@@ -312,6 +312,9 @@ const app = createApp({
       codeStatsDays: 30,
       codeStatsSeq: 0,
       codeExt: 'py',
+      codeExclude: '',
+      codeExcludeInput: '',
+      codeExcludeTimer: null,
       codeFile: '',
       codeFileOpen: false,
       codeFileQuery: '',
@@ -3584,6 +3587,7 @@ const app = createApp({
       try {
         const qs = new URLSearchParams({ days: String(this.codeStatsDays), ext: this.codeExt });
         if (this.codeFile) qs.set('file', this.codeFile);
+        if (this.codeExclude) qs.set('exclude', this.codeExclude);
         if (force) qs.set('refresh', '1');
         const data = await this.api('/api/projects/' + this.projectId + '/code-stats?' + qs.toString());
         if (seq !== this.codeStatsSeq) return;
@@ -3604,6 +3608,35 @@ const app = createApp({
     setCodeExt(ext) {
       this.codeExt = ext || 'py';
       this.codeFile = '';
+      this.closeCodeFilePicker();
+      this.loadCodeStats();
+    },
+    codeExcludeChanged() {
+      if (this.codeExcludeTimer) clearTimeout(this.codeExcludeTimer);
+      this.codeExcludeTimer = setTimeout(() => {
+        this.codeExcludeTimer = null;
+        this.applyCodeExclude();
+      }, 450);
+    },
+    applyCodeExclude() {
+      if (this.codeExcludeTimer) {
+        clearTimeout(this.codeExcludeTimer);
+        this.codeExcludeTimer = null;
+      }
+      const value = String(this.codeExcludeInput || '').trim();
+      if (value === this.codeExclude) return;
+      this.codeExclude = value;
+      this.closeCodeFilePicker();
+      this.loadCodeStats();
+    },
+    clearCodeExclude() {
+      if (this.codeExcludeTimer) {
+        clearTimeout(this.codeExcludeTimer);
+        this.codeExcludeTimer = null;
+      }
+      this.codeExcludeInput = '';
+      if (!this.codeExclude) return;
+      this.codeExclude = '';
       this.closeCodeFilePicker();
       this.loadCodeStats();
     },
@@ -3648,6 +3681,7 @@ const app = createApp({
       this.codeFileError = '';
       try {
         const params = new URLSearchParams({ ext: this.codeExt, q: String(q || ''), limit: '60' });
+        if (this.codeExclude) params.set('exclude', this.codeExclude);
         const data = await this.api('/api/projects/' + this.projectId + '/code-files?' + params.toString());
         if (seq !== this.codeFileSeq || !this.codeFileOpen) return;
         this.codeFileItems = data.files || [];

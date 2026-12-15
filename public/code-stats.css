@@ -300,3 +300,14 @@ html.light .cstats-dailyrow .net.down{color:#d92d4b}
 html.light .cstats-dailyrow .auth{color:#93a7b6}
 html.light .cstats-dailyrow.today{background:#f0f9ff}
 @media(max-width:760px){.cstats-dailyrow{grid-template-columns:100px 44px 78px 78px 78px 50px;padding:0 8px;font-size:8px}}
+
+/* 排除文件名子串 */
+.cstats-exwrap{position:relative;display:flex;align-items:center;flex:0 0 180px;min-width:140px}
+.cstats-exclude{width:100%!important;height:25px!important;padding:0 22px 0 8px!important;border:1px solid rgba(255,255,255,.09)!important;border-radius:7px!important;background:rgba(255,255,255,.04)!important;color:var(--ink)!important;font-family:inherit!important;font-size:8.5px!important;outline:none!important;box-shadow:none!important}
+.cstats-exclude::placeholder{color:var(--ink4)!important}
+.cstats-exclude:focus{border-color:rgba(10,132,255,.5)!important;box-shadow:0 0 0 3px rgba(10,132,255,.12)!important}
+.cstats-exclear{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:16px;height:16px;border:0;border-radius:50%;background:rgba(255,69,58,.14);color:#ffb3ae;font-size:11px;line-height:1;padding:0;cursor:pointer}
+html.light .cstats-exclude{background:#fff!important;border-color:rgba(13,34,51,.10)!important;color:#173f58!important}
+html.light .cstats-exclude::placeholder{color:#9ab0c0!important}
+html.light .cstats-exclude:focus{border-color:rgba(0,122,255,.62)!important;box-shadow:0 0 0 3px rgba(0,122,255,.14)!important}
+html.light .cstats-exclear{background:#fff1f2;color:#be123c}

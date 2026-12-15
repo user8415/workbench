@@ -36,7 +36,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/liquid-controls.css?v=20261212c3">
 <link rel="stylesheet" href="/liquid-components.css?v=20261214p9">
 <link rel="stylesheet" href="/liquid-dark.css?v=20261214d5">
-<link rel="stylesheet" href="/code-stats.css?v=20261214c9">
+<link rel="stylesheet" href="/code-stats.css?v=20261214c10">
 </head>
 <body>
 <div class="bg"><div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div><div class="orb o4"></div><div class="caustic"></div><div class="grain"></div></div>
@@ -404,7 +404,13 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                 <span>{{ codeFile ? codeFileLabel : '全部文件' }}</span>
               </button>
               <button v-if="codeFile" type="button" class="cstats-fileclear" title="清除文件筛选" @click="clearCodeFile">×</button>
-              <span class="cstats-filterhint">{{ codeFile ? codeFile : '按后缀统计；可再指定单个文件' }}</span>
+              <span class="cstats-vline"></span>
+              <span class="cstats-flabel">排除文件名</span>
+              <div class="cstats-exwrap">
+                <input class="cstats-exclude" v-model="codeExcludeInput" maxlength="80" spellcheck="false" placeholder="子串，如 test, mock" @input="codeExcludeChanged" @keydown.enter.prevent="applyCodeExclude" @blur="applyCodeExclude">
+                <button v-if="codeExcludeInput" type="button" class="cstats-exclear" title="清除排除" @click="clearCodeExclude">×</button>
+              </div>
+              <span class="cstats-filterhint">{{ codeFile ? codeFile : '按后缀统计' }}{{ codeExclude ? ' · 排除含「' + codeExclude + '」' : '' }}</span>
             </div>
             <div v-if="codeStatsLoading && !codeStats" class="cstats-empty">正在统计代码贡献…</div>
             <div v-else-if="codeStatsError || !codeStats || codeStats.available===false" class="cstats-empty err">{{ codeStatsError || (codeStats && codeStats.reason) || '代码贡献统计不可用' }}</div>
@@ -2399,7 +2405,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/worklog.js?v=20261214w11"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-<script src="/app.js?v=20261214z103"></script>
+<script src="/app.js?v=20261214z104"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-lens.js?v=20261212ll18"></script>
 <script src="/liquid-components.js?v=20261212p3"></script>

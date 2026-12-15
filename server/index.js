@@ -2682,7 +2682,7 @@ app.get('/api/projects/:id/code-stats', async (req, res) => {
   const days = Number(req.query.days) || 30;
   const force = String(req.query.refresh || '') === '1';
   try {
-    const data = await getCodeStats({ db, project, days, gogsUrl: GOGS_URL, force, ext: req.query.ext, file: req.query.file });
+    const data = await getCodeStats({ db, project, days, gogsUrl: GOGS_URL, force, ext: req.query.ext, file: req.query.file, exclude: req.query.exclude });
     res.setHeader('Cache-Control', 'no-store');
     res.json(data);
   } catch (e) {
@@ -2705,6 +2705,7 @@ app.get('/api/projects/:id/code-files', async (req, res) => {
       ext: req.query.ext,
       q: req.query.q,
       limit: req.query.limit,
+      exclude: req.query.exclude,
     });
     res.setHeader('Cache-Control', 'no-store');
     res.json(data);
