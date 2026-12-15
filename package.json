@@ -8,7 +8,8 @@
     "preflight": "node scripts/preflight.js",
     "test:security": "node scripts/smoke-security.js",
     "test:result-model": "node scripts/smoke-result-model.js",
-    "test:forum": "node scripts/smoke-forum.js"
+    "test:forum": "node scripts/smoke-forum.js",
+    "test:navigation": "node scripts/smoke-worklog-return.js"
   },
   "keywords": [],
   "author": "",

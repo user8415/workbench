@@ -35,6 +35,7 @@ const JS_FILES = [
   'scripts/smoke-security.js',
   'scripts/smoke-forum.js',
   'scripts/smoke-result-model.js',
+  'scripts/smoke-worklog-return.js',
 ];
 const DUP_BLOCK_FILES = ['public/app.js', 'public/worklog.js'];
 const OPTION_BLOCKS = ['computed', 'methods', 'watch'];

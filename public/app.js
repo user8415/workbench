@@ -1573,6 +1573,11 @@ const app = createApp({
         this.view = 'forum';
         return;
       }
+      if (from === 'worklog') {
+        this.detailFrom = 'tickets';
+        this.view = 'worklog';
+        return;
+      }
       // 工单列表进入 → 回原列表页（page / 筛选 / 排序均保留）
       this.view = 'tickets';
       this.loadTickets();
@@ -3077,7 +3082,7 @@ const app = createApp({
       sections.forEach((section) => this._detailSpy.observe(section));
     },
     async openDetail(t, opts = {}) {
-      this.detailFrom = opts.from || (this.view === 'profile' ? 'todos' : 'tickets');
+      this.detailFrom = opts.from || (this.view === 'profile' ? 'todos' : (this.view === 'worklog' ? 'worklog' : 'tickets'));
       this.closeTicketDrawer();
       try {
         this.detail = await this.api(`/api/tickets/${t.id}`);
