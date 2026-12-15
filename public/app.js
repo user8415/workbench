@@ -143,7 +143,6 @@ const app = createApp({
       filePath: '',
       fileEntries: [],
       fileSelected: [],
-      storageOpen: false,
       storage: null,
       storageLoading: false,
       storageError: '',
@@ -4922,6 +4921,7 @@ const app = createApp({
       await this.loadCabinetPermAdmin();
       await this.loadFileRequests();
       await this.loadAuditCount();
+      if (this.adminTab === 'storage') await this.loadStorage();
     },
     async toggleProject(p) {
       const enable = p.enabled === 0;
@@ -5211,11 +5211,6 @@ const app = createApp({
     clearFileSelection() {
       this.fileSelected = [];
     },
-    async openStorage() {
-      if (!this.canAccessFiles) { this.toastMsg('没有文件柜访问权限', true); return; }
-      this.storageOpen = true;
-      await this.loadStorage();
-    },
     async loadStorage() {
       this.storageLoading = true;
       this.storageError = '';
@@ -5227,27 +5222,27 @@ const app = createApp({
         this.storageLoading = false;
       }
     },
-    closeStorage() {
-      this.storageOpen = false;
-    },
     storagePct(bytes) {
       const total = (this.storage && this.storage.total && this.storage.total.bytes) || 0;
       if (!total) return 0;
       return Math.max(1, Math.min(100, Math.round((Number(bytes) || 0) / total * 100)));
     },
+    async openStorageLocation(path) {
+      this.view = 'files';
+      this.filePath = path;
+      this.fileError = '';
+      await this.loadCabinetPerms();
+      await this.loadFiles();
+    },
     storageGoDir(d) {
       if (!d || !d.name) return;
-      this.storageOpen = false;
-      this.filePath = d.name;
-      this.loadFiles();
+      this.openStorageLocation(d.name);
     },
     storageGoFile(f) {
       if (!f || !f.path) return;
       const segs = String(f.path).split('/');
       segs.pop();
-      this.storageOpen = false;
-      this.filePath = segs.join('/');
-      this.loadFiles();
+      this.openStorageLocation(segs.join('/'));
     },
     openMoveDialog(e) {
       if (!e || !e.is_dir) return;
@@ -6309,7 +6304,6 @@ const app = createApp({
       if (this.preview) { this.closePreview(); return; }
       if (this.onWorklogEscape && this.onWorklogEscape()) return;
       if (this.permDialog.open) { this.closePermDialog(); return; }
-      if (this.storageOpen) { this.closeStorage(); return; }
       if (this.moveDialog.open) { this.closeMoveDialog(); return; }
       if (this.assignOpen) { this.assignOpen = false; return; }
       if (this.notifOpen) { this.notifOpen = false; return; }
@@ -6325,6 +6319,7 @@ const app = createApp({
     adminTab() {
       // 切分栏时回到顶部，避免继承上一栏的滚动位置看起来像停在半截
       this.adminSessionsExpanded = false;
+      if (this.adminTab === 'storage') this.loadStorage();
       if (this.focusPermUser) return;
       this.$nextTick(() => {
         const el = document.querySelector('.admin-content');

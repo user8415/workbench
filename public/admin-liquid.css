@@ -1,0 +1,607 @@
+/* =========================================================
+   管理后台 — Liquid Glass 工作台
+   加载于全部 liquid-* 与 forum-liquid.css 之后，只负责后台视觉。
+   结构由 index.html 的 .admin-workspace 提供，兼容暗色/浅色。
+   ========================================================= */
+
+#app .admin-screen {
+  --ad-blue: #0a84ff;
+  --ad-blue-ink: #8fd4ff;
+  --ad-blue-soft: rgba(10, 132, 255, .14);
+  --ad-ink: #edf5fb;
+  --ad-ink2: #b7cad9;
+  --ad-ink3: #8ba2b5;
+
+  --ad-shell-bg: linear-gradient(155deg, rgba(15, 34, 50, .72), rgba(6, 18, 29, .52));
+  --ad-shell-border: rgba(255, 255, 255, .14);
+  --ad-shell-shadow: 0 26px 64px rgba(0, 0, 0, .34), inset 0 1px 0 rgba(255, 255, 255, .16);
+
+  --ad-panel-bg: linear-gradient(160deg, rgba(255, 255, 255, .078), rgba(255, 255, 255, .028));
+  --ad-panel-border: rgba(255, 255, 255, .11);
+  --ad-panel-hover: linear-gradient(160deg, rgba(255, 255, 255, .11), rgba(255, 255, 255, .04));
+  --ad-panel-shadow: 0 10px 28px rgba(0, 0, 0, .14), inset 0 1px 0 rgba(255, 255, 255, .11);
+
+  --ad-pill-bg: rgba(255, 255, 255, .06);
+  --ad-pill-border: rgba(255, 255, 255, .10);
+  --ad-line: rgba(255, 255, 255, .085);
+
+  --ad-spring: cubic-bezier(.34, 1.56, .64, 1);
+}
+
+html.light #app .admin-screen {
+  --ad-blue: #0a84ff;
+  --ad-blue-ink: #0369a1;
+  --ad-blue-soft: rgba(10, 132, 255, .10);
+  --ad-ink: #0d2233;
+  --ad-ink2: #42627a;
+  --ad-ink3: #70889a;
+
+  --ad-shell-bg: linear-gradient(155deg, rgba(255, 255, 255, .90), rgba(240, 249, 255, .70));
+  --ad-shell-border: rgba(255, 255, 255, .95);
+  --ad-shell-shadow: 0 24px 60px rgba(28, 65, 94, .12), inset 0 1px 0 #fff;
+
+  --ad-panel-bg: linear-gradient(160deg, rgba(255, 255, 255, .92), rgba(246, 252, 255, .72));
+  --ad-panel-border: rgba(13, 34, 51, .07);
+  --ad-panel-hover: linear-gradient(160deg, #fff, rgba(240, 249, 255, .92));
+  --ad-panel-shadow: 0 10px 26px rgba(28, 65, 94, .08), inset 0 1px 0 #fff;
+
+  --ad-pill-bg: rgba(255, 255, 255, .62);
+  --ad-pill-border: rgba(13, 34, 51, .08);
+  --ad-line: rgba(13, 34, 51, .08);
+}
+
+/* ---------- 工作台骨架：左侧导航 + 右侧内容 ---------- */
+#app .admin-workspace {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  gap: 14px;
+  align-items: stretch;
+}
+
+#app .admin-nav {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  padding: 14px 12px 12px;
+  border-radius: 24px;
+  background: var(--ad-shell-bg);
+  border: 1px solid var(--ad-shell-border);
+  box-shadow: var(--ad-shell-shadow);
+  -webkit-backdrop-filter: blur(26px) saturate(150%);
+  backdrop-filter: blur(26px) saturate(150%);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+#app .admin-nav-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 4px 10px;
+  border-bottom: 1px solid var(--ad-line);
+}
+#app .admin-nav-orb {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  color: #fff;
+  background:
+    radial-gradient(120% 120% at 22% 12%, rgba(255, 255, 255, .52), transparent 48%),
+    linear-gradient(145deg, #38bdf8 0%, #0a84ff 56%, #075985 100%);
+  border: 1px solid rgba(255, 255, 255, .42);
+  box-shadow: 0 8px 20px rgba(10, 132, 255, .28), inset 0 1px 0 rgba(255, 255, 255, .50);
+}
+#app .admin-nav-orb svg { width: 19px; height: 19px; }
+#app .admin-nav-head b {
+  display: block;
+  color: var(--ad-ink);
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: .01em;
+  line-height: 1.2;
+}
+#app .admin-nav-kicker {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--ad-ink3);
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: .16em;
+}
+html.light #app .admin-nav-head b { color: #0b2b40; }
+
+#app .admin-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+#app .admin-nav > .admin-nav-group {
+  position: static;
+  z-index: auto;
+}
+#app .admin-nav-label {
+  padding: 0 8px 3px;
+  color: var(--ad-ink3);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+
+#app .admin-nav .admin-tab {
+  width: 100%;
+  min-height: 38px;
+  position: relative;
+  z-index: 1;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ad-ink2);
+  font-size: 11.5px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  white-space: nowrap;
+  text-align: left;
+  transition: color .16s ease, background .16s ease, transform .12s var(--ad-spring);
+}
+#app .admin-nav .admin-tab svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  opacity: .78;
+}
+#app .admin-nav .admin-tab > span:not(.admin-tab-n) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#app .admin-nav .admin-tab:hover {
+  color: var(--ad-ink);
+  background: var(--ad-pill-bg);
+  border-color: var(--ad-pill-border);
+  transform: translateX(1px);
+}
+#app .admin-nav .admin-tab:active { transform: scale(.985); }
+#app .admin-nav .admin-tab.on { color: #f2faff; }
+#app .admin-nav .admin-tab.on svg { color: var(--ad-blue-ink); opacity: 1; }
+html.light #app .admin-nav .admin-tab { color: #46657c; }
+html.light #app .admin-nav .admin-tab:hover { color: #0b2b40; background: rgba(255, 255, 255, .72); }
+html.light #app .admin-nav .admin-tab.on { color: #062b40; }
+html.light #app .admin-nav .admin-tab.on svg { color: #0369a1; }
+
+#app .admin-nav .admin-tab-n {
+  margin-left: auto;
+  min-width: 18px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  border: 1px solid var(--ad-line);
+  background: var(--ad-pill-bg);
+  color: var(--ad-ink3);
+  font-family: var(--font-mono);
+  font-size: 8px;
+  line-height: 15px;
+  text-align: center;
+}
+#app .admin-nav .admin-tab.on .admin-tab-n {
+  color: #d8f1ff;
+  background: rgba(10, 132, 255, .26);
+  border-color: rgba(10, 132, 255, .34);
+}
+html.light #app .admin-nav .admin-tab.on .admin-tab-n {
+  color: #0369a1;
+  background: rgba(10, 132, 255, .10);
+  border-color: rgba(10, 132, 255, .16);
+}
+
+#app .admin-nav-foot {
+  margin-top: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 11px 9px;
+  border-radius: 14px;
+  border: 1px solid var(--ad-line);
+  background: var(--ad-pill-bg);
+}
+#app .admin-nav-foot b {
+  display: block;
+  color: var(--ad-ink2);
+  font-size: 9.5px;
+  font-weight: 600;
+}
+#app .admin-nav-foot small {
+  display: block;
+  margin-top: 2px;
+  color: var(--ad-ink3);
+  font-size: 8.5px;
+  line-height: 1.45;
+}
+#app .admin-nav-dot {
+  width: 6px;
+  height: 6px;
+  margin-top: 4px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, .12);
+}
+
+#app .admin-stage {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* 顶部 KPI：轻玻璃卡片，不抢内容注意力 */
+#app .admin-stage .admin-kpis {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  flex: 0 0 auto;
+}
+#app .admin-stage .admin-kpi {
+  min-width: 0;
+  padding: 14px 16px 13px;
+  border-radius: 18px;
+  border: 1px solid var(--ad-panel-border);
+  background: var(--ad-panel-bg);
+  box-shadow: var(--ad-panel-shadow);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  backdrop-filter: blur(18px) saturate(145%);
+  transition: transform .18s var(--ad-spring), background .18s ease, border-color .18s ease;
+}
+#app .admin-stage .admin-kpi:hover {
+  transform: translateY(-1px);
+  border-color: rgba(10, 132, 255, .24);
+  background: var(--ad-panel-hover);
+}
+#app .admin-stage .admin-kpi .k {
+  color: var(--ad-ink3);
+  font-size: 9.5px;
+}
+#app .admin-stage .admin-kpi b {
+  color: var(--ad-ink);
+  font-size: 25px;
+}
+#app .admin-stage .admin-kpi em {
+  max-width: 46%;
+  color: var(--ad-ink3);
+  font-size: 8.5px;
+  line-height: 1.35;
+  text-align: right;
+  white-space: normal;
+}
+html.light #app .admin-stage .admin-kpi .k,
+html.light #app .admin-stage .admin-kpi em { color: #617c90; }
+html.light #app .admin-stage .admin-kpi b { color: #0b2b40; }
+
+/* 右侧内容区滚动，不带动整页 */
+#app .admin-stage .admin-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0 3px 14px;
+}
+#app .admin-stage .admin-section { min-height: 0; }
+
+/* 后台面板统一成安静的玻璃卡片 */
+#app .admin-content .panel.glass {
+  border-radius: 20px;
+  border: 1px solid var(--ad-panel-border);
+  background: var(--ad-panel-bg);
+  box-shadow: var(--ad-panel-shadow);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
+  backdrop-filter: blur(20px) saturate(145%);
+  transition: border-color .18s ease, background .18s ease;
+}
+#app .admin-content .panel.glass:hover {
+  border-color: rgba(10, 132, 255, .16);
+  background: var(--ad-panel-hover);
+}
+#app .admin-content .panel.glass .block { padding: 16px 17px 17px; }
+#app .admin-content .panel.glass h3 {
+  color: var(--ad-ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+#app .admin-content .panel.glass .desc {
+  color: var(--ad-ink3);
+  font-size: 9.5px;
+  line-height: 1.6;
+}
+#app .admin-content .permheadline h3 { color: var(--ad-ink); }
+#app .admin-content .permheadline .desc { color: var(--ad-ink3); }
+html.light #app .admin-content .panel.glass h3 { color: #0b2b40; }
+html.light #app .admin-content .panel.glass .desc { color: #617c90; }
+
+/* ---------- 存储占用：全宽数据面板 ---------- */
+#app .admin-storage-panel .block { padding: 17px 19px 19px; }
+#app .admin-storage-panel .permheadline {
+  align-items: flex-start;
+  gap: 14px;
+}
+#app .admin-storage-panel .permheadright {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+#app .admin-storage-panel .membercount {
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--ad-line);
+  background: var(--ad-pill-bg);
+  color: var(--ad-ink3);
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  white-space: nowrap;
+}
+#app .admin-storage-panel .btn.small {
+  height: 28px;
+  padding: 0 11px;
+  font-size: 10px;
+}
+
+#app .storage-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  gap: 10px;
+  margin: 14px 0 16px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--ad-panel-border);
+  background: linear-gradient(160deg, rgba(10, 132, 255, .08), rgba(10, 132, 255, .02));
+}
+#app .storage-summary > div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+#app .storage-summary > div + div {
+  padding-left: 12px;
+  border-left: 1px solid var(--ad-line);
+}
+#app .storage-summary span {
+  color: var(--ad-ink3);
+  font-size: 8.5px;
+  letter-spacing: .04em;
+}
+#app .storage-summary b {
+  color: var(--ad-ink);
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -.01em;
+}
+#app .storage-summary .storage-scan {
+  align-items: flex-end;
+  justify-content: center;
+  color: var(--ad-ink3);
+  font-family: var(--font-mono);
+  font-size: 8px;
+  white-space: nowrap;
+}
+html.light #app .storage-summary b { color: #0b2b40; }
+html.light #app .storage-summary span { color: #617c90; }
+
+#app .storage-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+#app .storage-col {
+  min-width: 0;
+}
+#app .storage-colhead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px 8px;
+  border-bottom: 1px solid var(--ad-line);
+  margin-bottom: 8px;
+}
+#app .storage-colhead b {
+  color: var(--ad-ink);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+#app .storage-colhead span {
+  color: var(--ad-ink3);
+  font-size: 8.5px;
+}
+html.light #app .storage-colhead b { color: #0b2b40; }
+
+#app .storage-dir,
+#app .storage-file {
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ad-ink2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background .16s ease, border-color .16s ease, transform .12s var(--ad-spring);
+}
+#app .storage-dir {
+  display: block;
+  padding: 9px 10px;
+}
+#app .storage-dir + .storage-dir,
+#app .storage-file + .storage-file { margin-top: 3px; }
+#app .storage-dir:hover,
+#app .storage-file:hover {
+  background: var(--ad-pill-bg);
+  border-color: var(--ad-pill-border);
+  transform: translateX(1px);
+}
+#app .storage-dir:active,
+#app .storage-file:active { transform: scale(.995); }
+
+#app .storage-dirline {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+#app .storage-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ad-ink);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+#app .storage-dirline b {
+  flex: 0 0 auto;
+  color: var(--ad-ink2);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 500;
+}
+#app .storage-bar {
+  height: 4px;
+  margin: 7px 0 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .07);
+  overflow: hidden;
+}
+#app .storage-bar i {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #38bdf8, #0a84ff);
+  box-shadow: 0 0 10px rgba(10, 132, 255, .35);
+  transition: width .35s var(--ad-spring);
+}
+#app .storage-sub {
+  color: var(--ad-ink3);
+  font-size: 8.5px;
+}
+#app .storage-file {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px 10px;
+  padding: 8px 10px;
+}
+#app .storage-file .storage-name { font-weight: 500; }
+#app .storage-file em {
+  grid-column: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ad-ink3);
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-style: normal;
+}
+#app .storage-file b {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  color: var(--ad-ink2);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 500;
+}
+#app .storage-loading {
+  padding: 24px 0;
+  color: var(--ad-ink3);
+  font-size: 10px;
+  text-align: center;
+}
+html.light #app .storage-bar { background: rgba(13, 34, 51, .07); }
+html.light #app .storage-name { color: #123247; }
+html.light #app .storage-dirline b,
+html.light #app .storage-file b { color: #42627a; }
+html.light #app .storage-sub,
+html.light #app .storage-file em { color: #70889a; }
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 1240px) {
+  #app .admin-workspace { grid-template-columns: 208px minmax(0, 1fr); gap: 11px; }
+  #app .admin-nav { padding: 12px 9px 10px; border-radius: 21px; }
+  #app .admin-nav .admin-tab { padding: 0 8px; }
+}
+
+@media (max-width: 1100px) {
+  #app .admin-workspace {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 10px;
+  }
+  #app .admin-nav {
+    flex-direction: row;
+    align-items: center;
+    gap: 7px;
+    padding: 7px;
+    border-radius: 18px;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+  #app .admin-nav-head,
+  #app .admin-nav-label,
+  #app .admin-nav-foot { display: none; }
+  #app .admin-nav-group {
+    flex-direction: row;
+    align-items: center;
+    gap: 3px;
+    flex: 0 0 auto;
+  }
+  #app .admin-nav-group + .admin-nav-group {
+    padding-left: 6px;
+    border-left: 1px solid var(--ad-line);
+  }
+  #app .admin-nav .admin-tab {
+    width: auto;
+    min-height: 34px;
+    height: 34px;
+    padding: 0 11px;
+    border-radius: 999px;
+    gap: 6px;
+    font-size: 10.5px;
+  }
+  #app .admin-nav .admin-tab:hover { transform: none; }
+  #app .admin-nav .admin-tab-n { display: none; }
+  #app .admin-stage .admin-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #app .storage-grid { grid-template-columns: 1fr; gap: 18px; }
+}
+
+@media (max-width: 700px) {
+  #app .admin-stage .admin-kpis { gap: 8px; }
+  #app .admin-stage .admin-kpi { padding: 12px 13px; }
+  #app .admin-stage .admin-kpi b { font-size: 21px; }
+  #app .admin-nav .admin-tab { padding: 0 9px; font-size: 10px; }
+  #app .admin-storage-panel .permheadline { flex-direction: column; }
+  #app .admin-storage-panel .permheadright { width: 100%; justify-content: space-between; }
+  #app .storage-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #app .storage-summary .storage-scan { grid-column: 1 / -1; align-items: flex-start; }
+  #app .storage-summary > div:nth-child(3) { border-left: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #app .admin-nav .admin-tab,
+  #app .admin-stage .admin-kpi,
+  #app .admin-content .panel.glass,
+  #app .storage-dir,
+  #app .storage-file,
+  #app .storage-bar i { transition: none; }
+}

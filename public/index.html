@@ -39,6 +39,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/liquid-dark.css?v=20261214d5">
 <link rel="stylesheet" href="/code-stats.css?v=20261215c12">
 <link rel="stylesheet" href="/forum-liquid.css?v=20261215g1">
+<link rel="stylesheet" href="/admin-liquid.css?v=20261215a2">
 </head>
 <body>
 <div class="bg"><div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div><div class="orb o4"></div><div class="caustic"></div><div class="grain"></div></div>
@@ -80,20 +81,20 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5h16v14H4z"/><path d="M4 10h16"/></svg>
           <span>文件柜</span>
         </button>
-        <button type="button" class="b-tile" :class="{on:view==='admin', locked: profile && !profile.is_admin}" :title="profile && !profile.is_admin ? '仅管理员可访问' : '管理后台'" @click="openAdmin">
-          <svg v-if="profile && !profile.is_admin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>
-          <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>
-          <span>管理后台</span>
-          <span v-if="fileRequests.length" class="b-reqbadge">{{ fileRequests.length }}</span>
+        <button type="button" class="b-tile" :class="{on:view==='forum'}" title="系统论坛" @click="openForum()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5h16v11H9l-5 3z"/><path d="M8 9h8M8 12h5"/></svg>
+          <span>系统论坛</span>
         </button>
         <button type="button" class="b-tile" :class="{on:view==='messages'}" title="消息通知" @click="openMessages('all')">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M18 8a6 6 0 10-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
           <span>消息通知</span>
           <span v-if="messageUnread" class="b-reqbadge">{{ messageUnread > 99 ? '99+' : messageUnread }}</span>
         </button>
-        <button type="button" class="b-tile" :class="{on:view==='forum'}" title="系统论坛" @click="openForum()">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5h16v11H9l-5 3z"/><path d="M8 9h8M8 12h5"/></svg>
-          <span>系统论坛</span>
+        <button type="button" class="b-tile" :class="{on:view==='admin', locked: profile && !profile.is_admin}" :title="profile && !profile.is_admin ? '仅管理员可访问' : '管理后台'" @click="openAdmin">
+          <svg v-if="profile && !profile.is_admin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>
+          <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>
+          <span>管理后台</span>
+          <span v-if="fileRequests.length" class="b-reqbadge">{{ fileRequests.length }}</span>
         </button>
       </div>
       <div class="b-projhead">
@@ -1724,7 +1725,6 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
               </div>
             </div>
             <div class="phead-r">
-              <button v-if="canAccessFiles" class="btn ghost" title="统计文件柜的目录占用与最大文件" @click="openStorage">存储占用</button>
               <button class="btn ghost" :disabled="!canUploadFiles || folderUpload.active || fileUpload.active" :title="canUploadFiles ? '新建文件夹' : '没有上传权限'" @click="newFolder">新建文件夹</button>
               <label class="btn ghost" :class="{disabled:!canUploadFiles || folderUpload.active || fileUpload.active}" :title="canUploadFiles ? '上传整个文件夹（保留子目录）' : '没有上传权限'">上传文件夹<input type="file" class="fileup" webkitdirectory directory multiple :disabled="!canUploadFiles || folderUpload.active || fileUpload.active" @change="uploadCabinetFolder"></label>
               <label class="btn primary" :class="{disabled:!canUploadFiles || folderUpload.active || fileUpload.active}" :title="canUploadFiles ? '上传文件' : '没有上传权限'">上传文件<input type="file" class="fileup" :disabled="!canUploadFiles || folderUpload.active || fileUpload.active" @change="uploadCabinet"></label>
@@ -1799,41 +1799,60 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
             <div class="phead-r"><a class="btn ghost" href="/api/admin/export.xlsx" title="导出所有项目的工单、字段、说明、测试记录和流程"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="width:13px;height:13px"><path d="M12 3v11"/><path d="M7 9l5 5 5-5"/><path d="M4 20h16"/></svg>导出全部工单 Excel</a><button class="btn ghost" :disabled="syncingRepos" @click="syncRepos">{{ syncingRepos ? '同步中…' : '同步 Gogs 仓库' }}</button></div>
           </div>
 
-          <div class="admin-kpis">
-            <div class="admin-kpi glass"><span class="k">项目</span><b>{{ projects.length }}</b><em>{{ disabledProjectCount }} 个停用</em></div>
-            <div class="admin-kpi glass"><span class="k">Gogs 用户</span><b>{{ gogsUsers.length }}</b><em>统一账号源</em></div>
-            <div class="admin-kpi glass"><span class="k">文件柜授权</span><b>{{ cabinetUsers.length }}</b><em>可授权用户</em></div>
-            <div class="admin-kpi glass"><span class="k">审计日志</span><b>{{ auditTotal }}</b><em>全部留痕</em></div>
-          </div>
-
-          <div class="admin-dock glass" data-lqtabs data-lqtabs-sel=".admin-tab">
-            <button type="button" class="admin-tab" :class="{on:adminTab==='projects'}" @click="adminTab='projects'">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 7h6l2 2h10v10H3z"/></svg>项目<span class="admin-tab-n">{{ projects.length }}</span>
-            </button>
-            <button type="button" class="admin-tab" :class="{on:adminTab==='users'}" @click="adminTab='users'; loadSessions()">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>用户<span class="admin-tab-n">{{ gogsUsers.length }}</span>
-            </button>
-            <button type="button" class="admin-tab" :class="{on:adminTab==='roles'}" @click="adminTab='roles'; loadAdminRoles()">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l2.5 5.5L20 10l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-1.5z"/></svg>角色
-            </button>
-            <button type="button" class="admin-tab" :class="{on:adminTab==='projectPerms'}" @click="adminTab='projectPerms'">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l7 3v5c0 4.5-2.8 8.2-7 10-4.2-1.8-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>项目权限
-            </button>
-            <button type="button" class="admin-tab" :class="{on:adminTab==='cabinetPerms'}" @click="adminTab='cabinetPerms'">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5h16v14H4z"/><path d="M4 10h16"/><path d="M9 14h6"/></svg>文件柜权限
-            </button>
-            <button type="button" class="admin-tab" :class="{on:adminTab==='logs'}" @click="adminTab='logs'; loadAuditLogs()">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>审计日志<span class="admin-tab-n">{{ auditTotal }}</span>
-            </button>
-            <button type="button" class="admin-tab" :class="{on:adminTab==='stats'}" @click="adminTab='stats'; loadAdminStats()">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>统计
-            </button>
-            <button type="button" class="admin-tab" :class="{on:adminTab==='storage'}" @click="adminTab='storage'">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg>存储与数据
-            </button>
-          </div>
-
-          <div class="admin-content">
+          <div class="admin-workspace">
+            <aside class="admin-nav glass" data-lqtabs data-lqtabs-v data-lqtabs-sel=".admin-tab">
+              <div class="admin-nav-head">
+                <span class="admin-nav-orb">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l7 3v5c0 4.5-2.8 8.2-7 10-4.2-1.8-7-5.5-7-10V6z"/><circle cx="12" cy="11" r="2"/><path d="M12 13v3"/></svg>
+                </span>
+                <div><span class="admin-nav-kicker">ADMIN CONSOLE</span><b>控制中心</b></div>
+              </div>
+              <div class="admin-nav-group">
+                <div class="admin-nav-label">总览</div>
+                <button type="button" class="admin-tab" :class="{on:adminTab==='projects'}" @click="adminTab='projects'">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 7h6l2 2h10v10H3z"/></svg><span>项目</span><span class="admin-tab-n">{{ projects.length }}</span>
+                </button>
+                <button type="button" class="admin-tab" :class="{on:adminTab==='users'}" @click="adminTab='users'; loadSessions()">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg><span>用户</span><span class="admin-tab-n">{{ gogsUsers.length }}</span>
+                </button>
+                <button type="button" class="admin-tab" :class="{on:adminTab==='roles'}" @click="adminTab='roles'; loadAdminRoles()">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l2.5 5.5L20 10l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-1.5z"/></svg><span>角色</span>
+                </button>
+              </div>
+              <div class="admin-nav-group">
+                <div class="admin-nav-label">权限与访问</div>
+                <button type="button" class="admin-tab" :class="{on:adminTab==='projectPerms'}" @click="adminTab='projectPerms'">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l7 3v5c0 4.5-2.8 8.2-7 10-4.2-1.8-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg><span>项目权限</span>
+                </button>
+                <button type="button" class="admin-tab" :class="{on:adminTab==='cabinetPerms'}" @click="adminTab='cabinetPerms'">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5h16v14H4z"/><path d="M4 10h16"/><path d="M9 14h6"/></svg><span>文件柜权限</span>
+                </button>
+              </div>
+              <div class="admin-nav-group">
+                <div class="admin-nav-label">运行与数据</div>
+                <button type="button" class="admin-tab" :class="{on:adminTab==='logs'}" @click="adminTab='logs'; loadAuditLogs()">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>审计日志</span><span class="admin-tab-n">{{ auditTotal }}</span>
+                </button>
+                <button type="button" class="admin-tab" :class="{on:adminTab==='stats'}" @click="adminTab='stats'; loadAdminStats()">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>统计</span>
+                </button>
+                <button type="button" class="admin-tab" :class="{on:adminTab==='storage'}" @click="adminTab='storage'">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg><span>存储与数据</span>
+                </button>
+              </div>
+              <div class="admin-nav-foot">
+                <span class="admin-nav-dot"></span>
+                <div><b>管理员视图</b><small>所有变更均记入审计日志</small></div>
+              </div>
+            </aside>
+            <div class="admin-stage">
+              <div class="admin-kpis">
+                <div class="admin-kpi glass"><span class="k">项目</span><b>{{ projects.length }}</b><em>{{ disabledProjectCount }} 个停用</em></div>
+                <div class="admin-kpi glass"><span class="k">Gogs 用户</span><b>{{ gogsUsers.length }}</b><em>统一账号源</em></div>
+                <div class="admin-kpi glass"><span class="k">文件柜授权</span><b>{{ cabinetUsers.length }}</b><em>可授权用户</em></div>
+                <div class="admin-kpi glass"><span class="k">审计日志</span><b>{{ auditTotal }}</b><em>全部留痕</em></div>
+              </div>
+              <div class="admin-content">
             <div v-show="adminTab==='projects'" class="admin-section admin-grid">
               <div class="panel glass admin-main">
                 <div class="block">
@@ -2016,7 +2035,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                 <div class="permheadline">
                   <div><h3>工单统计</h3><div class="desc">完成周期按「创建 → 最近一次完成」计算；返修率 = 完成工单中出现过验收退回的比例。仅统计全部项目。</div></div>
                   <div class="permheadright">
-                    <ui-select class="stats-days" size="xs" :model-value="adminStatsDays" :options="statsDayOptions" @change="setAdminStatsDays"></ui-select>
+                <ui-select class="stats-days" size="xs" :model-value="adminStatsDays" :options="statsDayOptions()" @change="setAdminStatsDays"></ui-select>
                     <button class="btn small ghost" :disabled="adminStatsLoading" @click="loadAdminStats">{{ adminStatsLoading ? '统计中…' : '刷新' }}</button>
                   </div>
                 </div>
@@ -2058,6 +2077,45 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
               </div></div>
             </div>
             <div v-show="adminTab==='storage'" class="admin-section admin-grid">
+              <div class="panel glass admin-storage-panel" style="grid-column:1/-1"><div class="block">
+                <div class="permheadline">
+                  <div><h3>文件柜存储占用</h3><div class="desc">团队共享文件柜的目录占用与最大文件 Top 20；点击目录或文件可直接跳转到文件柜对应位置。</div></div>
+                  <div class="permheadright">
+                    <span v-if="storage" class="membercount">{{ fmtSize(storage.total.bytes) }} · {{ storage.total.files }} 个文件</span>
+                    <button class="btn small ghost" :disabled="storageLoading" @click="loadStorage">{{ storageLoading ? '统计中…' : '刷新' }}</button>
+                  </div>
+                </div>
+                <div v-if="storageLoading && !storage" class="storage-loading">正在统计文件柜…</div>
+                <div v-else-if="storageError" class="move-empty err">{{ storageError }}</div>
+                <template v-else-if="storage">
+                  <div class="storage-summary">
+                    <div><span>总占用</span><b>{{ fmtSize(storage.total.bytes) }}</b></div>
+                    <div><span>文件</span><b>{{ storage.total.files }} 个</b></div>
+                    <div><span>文件夹</span><b>{{ storage.total.dirs }} 个</b></div>
+                    <div class="storage-scan">扫描 {{ storage.scan_ms }} ms<span v-if="storage.cached"> · 缓存</span></div>
+                  </div>
+                  <div class="storage-grid">
+                    <div class="storage-col">
+                      <div class="storage-colhead"><b>目录占用</b><span>{{ storage.topDirs.length }} 个</span></div>
+                      <button v-for="d in storage.topDirs" :key="d.name" type="button" class="storage-dir" @click="storageGoDir(d)">
+                        <div class="storage-dirline"><span class="storage-name" :title="d.name">{{ d.name }}</span><b>{{ fmtSize(d.bytes) }}</b></div>
+                        <div class="storage-bar"><i :style="{ width: storagePct(d.bytes) + '%' }"></i></div>
+                        <div class="storage-sub">{{ d.files }} 个文件 · {{ d.dirs }} 个子目录 · 点击进入</div>
+                      </button>
+                      <div v-if="!storage.topDirs.length" class="move-empty">根目录没有子文件夹</div>
+                    </div>
+                    <div class="storage-col">
+                      <div class="storage-colhead"><b>最大文件 Top 20</b><span>点击跳到所在目录</span></div>
+                      <button v-for="f in storage.topFiles" :key="f.path" type="button" class="storage-file" @click="storageGoFile(f)">
+                        <span class="storage-name" :title="f.path">{{ f.name }}</span>
+                        <em>{{ f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : '/' }}</em>
+                        <b>{{ fmtSize(f.size) }}</b>
+                      </button>
+                    </div>
+                  </div>
+                </template>
+                <div v-else class="empty" style="padding:12px 0">点击「刷新」加载文件柜存储占用</div>
+              </div></div>
               <div class="panel glass" style="grid-column:1/-1"><div class="block">
                 <div class="permheadline">
                   <div><h3>系统备份（数据库 + 文件 + 代码）</h3><div class="desc">完整快照包含数据库全部表、工单资料包、文件柜共享文件、应用代码、证书和服务配置；不含 Gogs 自身数据，但 Gogs 同步来的项目/成员在数据库中一并备份。每天 02:00 / 14:00，保留最近 {{ backupKeepDays }} 天。<template v-if="backupDisk">数据盘已用 {{ backupDisk.used_pct }}%，剩余 {{ fmtSize(backupDisk.free) }}。</template></div></div>
@@ -2087,8 +2145,9 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                   <div class="announce-editor-foot"><span v-if="announcement" class="mini-note">当前公告：{{ announcement.title }} · {{ timeText(announcement.created_at) }}</span><span v-else class="mini-note">当前没有公告</span><button class="btn small primary" :disabled="announcementSaving" @click="publishAnnouncement">{{ announcementSaving ? '发布中…' : '发布公告' }}</button></div>
                 </div>
               </div></div>
-              <div class="panel glass"><div class="block"><h3>存储</h3><div class="desc">自研文件柜，本地卷存储</div><div class="kv"><span class="k">存储根目录</span><span class="mono">data/cabinet/shared</span></div><div class="kv"><span class="k">单文件上限</span><span>不限制（受配额）</span></div><div class="kv"><span class="k">下载</span><span>支持 Range 断点续传</span></div><div class="kv"><span class="k">上传</span><span>流式直传 · 不落内存</span></div></div></div>
               <div class="panel glass" style="grid-column:1/-1"><div class="block"><h3>说明</h3><div class="desc">登录与用户统一走 Gogs；文件柜权限独立于项目，由管理员单独分配；上传 / 下载 / 删除 / 权限变更都会写入审计日志。</div></div></div>
+            </div>
+              </div>
             </div>
           </div>
         </section>
@@ -2355,43 +2414,6 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
         <div class="grow"></div>
         <button class="btn primary" :disabled="!moveValid" @click="confirmMove">{{ moveDialog.saving ? '移动中…' : '移动到此处' }}</button>
       </div>
-    </div>
-  </div>
-  <div v-if="storageOpen" class="overlay on" @click.self="closeStorage">
-    <div class="modal storage-modal" style="width:800px">
-      <div class="mhead"><div class="mtitle">文件柜存储占用</div></div>
-      <div class="mbody">
-        <div v-if="storageLoading && !storage" class="storage-loading">正在统计文件柜…</div>
-        <div v-else-if="storageError" class="move-empty err">{{ storageError }}</div>
-        <template v-else-if="storage">
-          <div class="storage-summary">
-            <div><span>总占用</span><b>{{ fmtSize(storage.total.bytes) }}</b></div>
-            <div><span>文件</span><b>{{ storage.total.files }} 个</b></div>
-            <div><span>文件夹</span><b>{{ storage.total.dirs }} 个</b></div>
-            <div class="storage-scan">扫描 {{ storage.scan_ms }} ms<span v-if="storage.cached"> · 缓存</span><button type="button" class="linkbtn" @click="loadStorage">刷新</button></div>
-          </div>
-          <div class="storage-grid">
-            <div class="storage-col">
-              <div class="storage-colhead"><b>目录占用</b><span>{{ storage.topDirs.length }} 个</span></div>
-              <button v-for="d in storage.topDirs" :key="d.name" type="button" class="storage-dir" @click="storageGoDir(d)">
-                <div class="storage-dirline"><span class="storage-name" :title="d.name">{{ d.name }}</span><b>{{ fmtSize(d.bytes) }}</b></div>
-                <div class="storage-bar"><i :style="{ width: storagePct(d.bytes) + '%' }"></i></div>
-                <div class="storage-sub">{{ d.files }} 个文件 · {{ d.dirs }} 个子目录 · 点击进入</div>
-              </button>
-              <div v-if="!storage.topDirs.length" class="move-empty">根目录没有子文件夹</div>
-            </div>
-            <div class="storage-col">
-              <div class="storage-colhead"><b>最大文件 Top 20</b><span>点击跳到所在目录</span></div>
-              <button v-for="f in storage.topFiles" :key="f.path" type="button" class="storage-file" @click="storageGoFile(f)">
-                <span class="storage-name" :title="f.path">{{ f.name }}</span>
-                <em>{{ f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : '/' }}</em>
-                <b>{{ fmtSize(f.size) }}</b>
-              </button>
-            </div>
-          </div>
-        </template>
-      </div>
-      <div class="mfoot"><button class="btn ghost" @click="closeStorage">关闭</button></div>
     </div>
   </div>
   <div v-if="codeAliasOpen" class="overlay on" @click.self="closeCodeAlias">
@@ -2732,7 +2754,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <script src="/ui-combo.js?v=20261202y"></script>
 <script src="/worklog.js?v=20261214w11"></script>
 <script src="/liquid-ui.js?v=20261204l5"></script>
-  <script src="/app.js?v=20261215c9"></script>
+  <script src="/app.js?v=20261215d2"></script>
 <script src="/liquid-tabs.js?v=20261207t5"></script>
 <script src="/liquid-lens.js?v=20261212ll18"></script>
 <script src="/liquid-components.js?v=20261212p3"></script>
