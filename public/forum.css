@@ -408,3 +408,71 @@ html.light .forum-modal-mask { background: rgba(13,34,51,.28); }
   .forum-catselect { width: 100%; flex: auto; }
   .forum-modal-foot { flex-wrap: wrap; }
 }
+
+/* ── 头像可读性与发布弹窗放大 ── */
+.forum-avatar, .forum-reply-avatar {
+  background: linear-gradient(135deg, #0ea5e9 0%, #0369a1 100%);
+  border: 1px solid rgba(255,255,255,.55);
+  color: #fff;
+  font-weight: 800;
+  font-size: 11px;
+  text-shadow: 0 1px 1px rgba(0,0,0,.28);
+  box-shadow: 0 2px 8px rgba(2,132,199,.32), inset 0 1px 0 rgba(255,255,255,.26);
+}
+.forum-avatar { width: 26px; height: 26px; flex: 0 0 26px; }
+.forum-reply-avatar { width: 28px; height: 28px; flex: 0 0 28px; font-size: 12px; }
+.forum-author { color: var(--ink); font-size: 12px; font-weight: 600; }
+.forum-meta { font-size: 11px; }
+.forum-card-foot { font-size: 11px; }
+.forum-reply-meta b { font-size: 12px; }
+
+.forum-composer { width: min(900px, 94vw); max-height: none; overflow: visible; }
+.forum-composer .forum-modal-head { padding: 20px 24px 14px; }
+.forum-composer .forum-modal-head b { font-size: 18px; }
+.forum-composer .forum-modal-head small { margin-top: 6px; font-size: 12px; }
+.forum-composer .forum-form { flex: 0 0 auto; min-height: auto; overflow: visible; padding: 20px 24px 18px; gap: 16px; }
+.forum-composer .forum-form-row { gap: 12px; }
+.forum-composer .forum-input { height: 46px; padding: 0 14px; border-radius: 12px; font-size: 14px; }
+.forum-composer .forum-form-row input.forum-input { flex: 1; width: 100%; height: 46px !important; padding: 0 14px !important; font-size: 14px !important; }
+.forum-composer .forum-catselect { width: 136px; flex: 0 0 136px; }
+.forum-composer .forum-editor-wrap { z-index: 5; }
+.forum-composer .forum-textarea-big { min-height: 280px; max-height: 44vh; padding: 14px 16px; border-radius: 14px; font-size: 14px; line-height: 1.75; }
+.forum-composer .forum-linkline { gap: 12px; }
+.forum-composer .forum-linkline .btn { height: 36px; padding: 0 14px; font-size: 12.5px; }
+.forum-composer .forum-linkhint { font-size: 11.5px; }
+.forum-composer .forum-modal-foot { padding: 14px 24px; font-size: 11.5px; }
+.forum-composer .forum-modal-foot .btn { height: 38px; padding: 0 16px; font-size: 13px; }
+
+.forum-replybox .forum-textarea { min-height: 84px; padding: 12px 14px; font-size: 13.5px; }
+.forum-mention-pop { max-height: min(320px, 40vh); padding: 8px; border-radius: 14px; }
+.forum-mention-head { padding: 6px 10px 8px; font-size: 11.5px; font-weight: 600; }
+.forum-mention-pop button { justify-content: flex-start; gap: 10px; min-height: 46px; padding: 9px 10px; border-radius: 10px; }
+.forum-mention-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #0ea5e9 0%, #0369a1 100%);
+  border: 1px solid rgba(255,255,255,.5);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+.forum-mention-main { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; text-align: left; }
+.forum-mention-pop button b { font-size: 13px; }
+.forum-mention-pop button small { font-size: 11.5px; }
+.forum-mention-empty { padding: 14px 10px; font-size: 12px; }
+
+@media (max-height: 760px) {
+  .forum-composer { max-height: 94vh; overflow-y: auto; }
+  .forum-composer .forum-textarea-big { min-height: 180px; max-height: 32vh; }
+}
+@media (max-width: 700px) {
+  .forum-composer .forum-catselect { width: 100%; flex: 0 0 auto; }
+  .forum-composer .forum-form { padding: 16px; }
+  .forum-composer .forum-modal-head { padding: 16px 16px 12px; }
+  .forum-composer .forum-modal-foot { padding: 12px 16px; }
+}

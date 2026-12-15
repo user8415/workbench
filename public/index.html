@@ -25,7 +25,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
 <link rel="stylesheet" href="/notifications.css?v=20261202y">
 <link rel="stylesheet" href="/custom.css?v=20261215y3">
 <link rel="stylesheet" href="/messages.css?v=20261204m2">
-<link rel="stylesheet" href="/forum.css?v=20261215f1">
+<link rel="stylesheet" href="/forum.css?v=20261215f2">
 <link rel="stylesheet" href="/names.css?v=20261204n1">
 <link rel="stylesheet" href="/liquid-ui.css?v=20261204l5">
 <link rel="stylesheet" href="/liquid-tabs.css?v=20261207t6">
@@ -1255,7 +1255,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                   <div class="forum-card-excerpt">{{ t.excerpt || '（无正文摘要）' }}</div>
                   <div class="forum-card-foot">
                     <span class="forum-avatar">{{ dnInitial(t.author) }}</span>
-                    <span>{{ t.author_name || dn(t.author) }}</span>
+                    <span class="forum-author">{{ t.author_name || dn(t.author) }}</span>
                     <span class="forum-sep">·</span>
                     <span>{{ t.reply_count }} 回复</span>
                     <span class="grow"></span>
@@ -1332,7 +1332,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
                       <div v-if="forumMention.open && forumMention.target==='reply'" class="forum-mention-pop" @mousedown.prevent>
                         <div class="forum-mention-head">提及同事</div>
                         <button v-for="u in forumMention.results" :key="u.username" type="button" @mousedown.prevent="pickForumMention(u)">
-                          <b>{{ u.display_name || u.username }}</b><small>@{{ u.username }}</small>
+                          <span class="forum-mention-avatar">{{ dnInitial(u.username) }}</span><span class="forum-mention-main"><b>{{ u.display_name || u.username }}</b><small>@{{ u.username }}</small></span>
                         </button>
                         <div v-if="!forumMention.results.length" class="forum-mention-empty">没有匹配的同事</div>
                       </div>
@@ -2624,7 +2624,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localho
           <div v-if="forumMention.open && forumMention.target==='thread'" class="forum-mention-pop" @mousedown.prevent>
             <div class="forum-mention-head">提及同事</div>
             <button v-for="u in forumMention.results" :key="u.username" type="button" @mousedown.prevent="pickForumMention(u)">
-              <b>{{ u.display_name || u.username }}</b><small>@{{ u.username }}</small>
+              <span class="forum-mention-avatar">{{ dnInitial(u.username) }}</span><span class="forum-mention-main"><b>{{ u.display_name || u.username }}</b><small>@{{ u.username }}</small></span>
             </button>
             <div v-if="!forumMention.results.length" class="forum-mention-empty">没有匹配的同事</div>
           </div>
